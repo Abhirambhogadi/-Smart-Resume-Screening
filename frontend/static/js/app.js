@@ -11,6 +11,7 @@
 
   const state = {
     user: null,
+    token: sessionStorage.getItem("srss_token") || null,
     page: "dashboard",
     resumes: [],
     jd: null,
@@ -23,6 +24,15 @@
     rankingMinSim: 0,
     chartVersion: Date.now(),
   };
+
+  function setAuthToken(token) {
+    state.token = token || null;
+    if (token) {
+      sessionStorage.setItem("srss_token", token);
+    } else {
+      sessionStorage.removeItem("srss_token");
+    }
+  }
 
   function escapeHtml(value) {
     if (value === null || value === undefined) return "";
@@ -58,16 +68,21 @@
   }
 
   async function apiFetch(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (state.token && !headers.Authorization) {
+      headers.Authorization = `Bearer ${state.token}`;
+    }
     const opts = {
       credentials: "include",
-      headers: { ...(options.headers || {}) },
       ...options,
+      headers,
     };
     if (opts.body && !(opts.body instanceof FormData) && !opts.headers["Content-Type"]) {
       opts.headers["Content-Type"] = "application/json";
     }
     const resp = await fetch(url, opts);
     if (resp.status === 401 && !url.includes("/api/auth/")) {
+      setAuthToken(null);
       state.user = null;
       renderShell();
       throw new Error("Session expired. Please sign in again.");
@@ -1037,6 +1052,7 @@
             password: document.getElementById("login-password").value,
           }),
         });
+        setAuthToken(res.token);
         state.user = res.user;
         await syncWorkspaceData();
         renderShell();
@@ -1049,6 +1065,7 @@
       showAuthErr("");
       try {
         const res = await apiFetch("/api/auth/demo", { method: "POST" });
+        setAuthToken(res.token);
         state.user = res.user;
         await syncWorkspaceData();
         renderShell();
@@ -1070,6 +1087,7 @@
             password: document.getElementById("reg-password").value,
           }),
         });
+        setAuthToken(res.token);
         state.user = res.user;
         await syncWorkspaceData();
         renderShell();
@@ -1080,6 +1098,7 @@
 
     document.getElementById("btn-logout").onclick = async () => {
       await apiFetch("/api/auth/logout", { method: "POST" });
+      setAuthToken(null);
       state.user = null;
       state.resumes = [];
       state.bundle = null;

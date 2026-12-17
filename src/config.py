@@ -1,15 +1,34 @@
 """Central configuration, constants, and skill/category taxonomies."""
 
+import os
+import tempfile
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+IS_SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+_TMP_RUNTIME_DIR = Path(tempfile.gettempdir()) / "smart_resume_screening"
+
 DATA_DIR = BASE_DIR / "data"
 SAMPLE_RESUMES_DIR = DATA_DIR / "sample_resumes"
 JOB_DESCRIPTIONS_DIR = DATA_DIR / "job_descriptions"
 TRAINING_DATA_PATH = DATA_DIR / "training" / "resume_categories.csv"
-UPLOADS_DIR = BASE_DIR / "uploads"
-OUTPUTS_DIR = BASE_DIR / "outputs"
+
+UPLOADS_DIR = Path(
+    os.environ.get(
+        "SRSS_UPLOADS_DIR",
+        str(_TMP_RUNTIME_DIR / "uploads" if IS_SERVERLESS else BASE_DIR / "uploads"),
+    )
+)
+OUTPUTS_DIR = Path(
+    os.environ.get(
+        "SRSS_OUTPUTS_DIR",
+        str(_TMP_RUNTIME_DIR / "outputs" if IS_SERVERLESS else BASE_DIR / "outputs"),
+    )
+)
 SCREENING_HISTORY_PATH = OUTPUTS_DIR / "screening_results.json"
+
+if IS_SERVERLESS:
+    os.environ.setdefault("MPLCONFIGDIR", str(_TMP_RUNTIME_DIR / "matplotlib"))
 
 SUPPORTED_RESUME_EXTENSIONS = (".pdf", ".docx", ".txt")
 MAX_FILE_SIZE_MB = 10

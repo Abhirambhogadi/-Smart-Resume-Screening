@@ -158,14 +158,37 @@ def _load_default_jd_for_user(db: Database, user_id: int) -> dict:
     return db.get_jd(user_id)  # type: ignore[return-value]
 
 
+def _is_https_env() -> bool:
+    explicit = os.environ.get("SRSS_COOKIE_SECURE")
+    if explicit is not None:
+        return explicit.lower() == "true"
+    return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+
+def _resolve_allowed_origins() -> tuple[list[str], str | None]:
+    explicit = os.environ.get("SRSS_ALLOWED_ORIGINS", "").strip()
+    if explicit and explicit != "*":
+        return [o.strip() for o in explicit.split(",") if o.strip()], None
+
+    origins = [
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "http://localhost:3000",
+    ]
+    for env_key in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL"):
+        host = os.environ.get(env_key, "").strip()
+        if host:
+            origins.append(f"https://{host}" if not host.startswith("http") else host)
+    return list(dict.fromkeys(origins)), r"https://.*\.vercel\.app"
+
+
 def _set_auth_cookie(response: Response, token: str) -> None:
-    is_https = os.environ.get("SRSS_COOKIE_SECURE", "false").lower() == "true"
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
         samesite="lax",
-        secure=is_https,
+        secure=_is_https_env(),
         max_age=60 * 60 * 24,
         path="/",
     )
@@ -191,13 +214,13 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
-    allowed_origins_env = os.environ.get("SRSS_ALLOWED_ORIGINS", "*")
-    allowed_origins = [o.strip() for o in allowed_origins_env.split(",") if o.strip()]
+    allowed_origins, allow_origin_regex = _resolve_allowed_origins()
 
     application.add_middleware(GZipMiddleware, minimum_size=800)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
+        allow_origin_regex=allow_origin_regex,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["*"],

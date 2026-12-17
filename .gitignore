@@ -1,4 +1,5 @@
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -8,4 +9,7 @@ uploads/*.txt
 outputs/*.json
 outputs/*.csv
 data/app_state.db*
+.env
+.env.*
+.vercel
 .DS_Store

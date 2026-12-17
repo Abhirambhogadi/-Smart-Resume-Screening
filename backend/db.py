@@ -5,14 +5,20 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import tempfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from src.config import DATA_DIR
+from src.config import DATA_DIR, IS_SERVERLESS
 
-DEFAULT_DB_PATH = Path(os.environ.get("SRSS_DB_PATH", str(DATA_DIR / "app_state.db")))
+_DEFAULT_DB_FILE = (
+    Path(tempfile.gettempdir()) / "smart_resume_screening" / "app_state.db"
+    if IS_SERVERLESS
+    else DATA_DIR / "app_state.db"
+)
+DEFAULT_DB_PATH = Path(os.environ.get("SRSS_DB_PATH", str(_DEFAULT_DB_FILE)))
 
 
 def _utc_now_iso() -> str:

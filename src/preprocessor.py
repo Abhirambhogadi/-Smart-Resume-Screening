@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import re
 import string
+import tempfile
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import nltk
 from nltk.corpus import stopwords
@@ -26,7 +29,11 @@ FALLBACK_STOPWORDS = {
 
 
 def ensure_nltk_resources() -> dict[str, bool]:
-    """Ensure required NLTK corpora/tokenizers are available; download if missing."""
+    """Ensure required NLTK corpora/tokenizers are available; download to writable dir if missing."""
+    tmp_nltk_dir = Path(tempfile.gettempdir()) / "nltk_data"
+    if str(tmp_nltk_dir) not in nltk.data.path:
+        nltk.data.path.append(str(tmp_nltk_dir))
+
     resources = {
         "punkt": "tokenizers/punkt",
         "punkt_tab": "tokenizers/punkt_tab",
@@ -41,7 +48,16 @@ def ensure_nltk_resources() -> dict[str, bool]:
             status[pkg] = True
         except LookupError:
             try:
-                nltk.download(pkg, quiet=True)
+                download_target = (
+                    str(tmp_nltk_dir)
+                    if (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+                    else None
+                )
+                if download_target:
+                    tmp_nltk_dir.mkdir(parents=True, exist_ok=True)
+                    nltk.download(pkg, download_dir=download_target, quiet=True)
+                else:
+                    nltk.download(pkg, quiet=True)
                 nltk.data.find(resource_path)
                 status[pkg] = True
             except Exception:

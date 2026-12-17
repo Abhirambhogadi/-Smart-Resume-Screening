@@ -191,3 +191,31 @@ def test_multi_user_concurrent_isolation(tmp_path: Path) -> None:
 
         assert names_1 == ["Alice Alpha"]
         assert names_2 == ["Bob Beta"]
+
+
+def test_vercel_configuration_and_serverless_env(monkeypatch, tmp_path: Path) -> None:
+    import importlib
+    import tomllib
+
+    import backend.app as backend_app
+    import src.config as src_config
+
+    pyproject_path = Path(__file__).resolve().parent.parent / "pyproject.toml"
+    assert pyproject_path.exists()
+    parsed_toml = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    assert parsed_toml["tool"]["vercel"]["entrypoint"] == "backend.app:app"
+
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_URL", "smart-resume.vercel.app")
+    importlib.reload(src_config)
+    try:
+        assert src_config.IS_SERVERLESS is True
+        assert str(src_config.UPLOADS_DIR).startswith(str(Path(src_config.tempfile.gettempdir())))
+        assert backend_app._is_https_env() is True
+        origins, regex = backend_app._resolve_allowed_origins()
+        assert "https://smart-resume.vercel.app" in origins
+        assert regex is not None
+    finally:
+        monkeypatch.delenv("VERCEL", raising=False)
+        monkeypatch.delenv("VERCEL_URL", raising=False)
+        importlib.reload(src_config)
