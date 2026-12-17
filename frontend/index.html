@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F2744" />
+  <meta name="description" content="Smart Resume Screening System Using NLP and Machine Learning — Cross-platform recruitment dashboard." />
+  <title>Smart Resume Screening System | NLP &amp; ML</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <!-- Auth Overlay (shown when unauthenticated) -->
+  <div id="auth-screen" class="auth-screen hidden" role="main" aria-label="Authentication">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-badge">AI / ML</div>
+        <h1>Smart Resume Screening System</h1>
+        <p>Using NLP and Machine Learning &bull; Cross-Platform Recruiter Portal</p>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-login" class="auth-tab active" type="button" role="tab" aria-selected="true">Sign In</button>
+        <button id="tab-register" class="auth-tab" type="button" role="tab" aria-selected="false">Create Account</button>
+      </div>
+
+      <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
+
+      <form id="login-form" class="auth-form">
+        <label for="login-ident">Email or Username</label>
+        <input id="login-ident" type="text" autocomplete="username" placeholder="recruiter@smartscreen.ai" required />
+
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+
+        <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+        <button id="btn-demo-login" type="button" class="btn btn-outline btn-full">
+          One-Click Demo Recruiter Sign In
+        </button>
+        <p class="auth-hint">Demo credentials: <code>recruiter@smartscreen.ai</code> / <code>Recruiter@2026</code></p>
+      </form>
+
+      <form id="register-form" class="auth-form hidden">
+        <label for="reg-name">Full Name</label>
+        <input id="reg-name" type="text" autocomplete="name" placeholder="Abhi Ram" required />
+
+        <label for="reg-username">Username</label>
+        <input id="reg-username" type="text" autocomplete="username" placeholder="abhiram_hr" required />
+
+        <label for="reg-email">Work Email</label>
+        <input id="reg-email" type="email" autocomplete="email" placeholder="you@company.com" required />
+
+        <label for="reg-password">Password (min 8 characters)</label>
+        <input id="reg-password" type="password" autocomplete="new-password" minlength="8" placeholder="Create a strong password" required />
+
+        <button type="submit" class="btn btn-primary btn-full">Create Recruiter Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Authenticated App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Compact Top Bar (Navigation Drawer hidden by default across all devices) -->
+    <header class="mobile-topbar">
+      <div style="display:flex;align-items:center;gap:0.65rem;">
+        <button id="btn-menu-toggle" class="icon-btn" type="button" aria-label="Toggle Navigation Menu" aria-expanded="false">
+          &#9776;
+        </button>
+        <span class="mobile-title">Smart Resume Screening</span>
+      </div>
+      <button id="btn-mobile-run" class="btn btn-sm btn-accent" type="button">Run Screening</button>
+    </header>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Responsive Off-Canvas Sidebar (hidden until opened) -->
+    <aside id="sidebar" class="sidebar" aria-label="Main Navigation">
+      <div class="sidebar-header">
+        <div>
+          <h2>Smart Resume Screening</h2>
+          <span class="sidebar-subtitle">NLP &amp; Machine Learning</span>
+        </div>
+        <button id="btn-menu-close" class="icon-btn" type="button" aria-label="Close Menu">&times;</button>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-item active" data-page="dashboard" type="button">1. Home / Dashboard</button>
+        <button class="nav-item" data-page="upload" type="button">2. Upload Resumes</button>
+        <button class="nav-item" data-page="jd" type="button">3. Job Description</button>
+        <button class="nav-item" data-page="analysis" type="button">4. Resume Analysis</button>
+        <button class="nav-item" data-page="ranking" type="button">5. Candidate Ranking</button>
+        <button class="nav-item" data-page="skillgap" type="button">6. Skill Gap Analysis</button>
+        <button class="nav-item" data-page="classification" type="button">7. Resume Classification</button>
+        <button class="nav-item" data-page="clustering" type="button">8. Resume Clustering</button>
+        <button class="nav-item" data-page="profile" type="button">9. Candidate Profile</button>
+        <button class="nav-item" data-page="about" type="button">10. About Project</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-status">
+          <div>Resumes: <strong id="sb-resume-count">0</strong></div>
+          <div>Role: <strong id="sb-jd-title">Not Set</strong></div>
+        </div>
+        <button id="btn-sidebar-run" class="btn btn-accent btn-full" type="button">Run / Refresh Screening</button>
+        <div class="user-chip">
+          <div class="user-meta">
+            <strong id="user-display-name">Recruiter</strong>
+            <span id="user-display-email"></span>
+          </div>
+          <button id="btn-logout" class="btn btn-sm btn-ghost" type="button">Sign Out</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <div id="global-toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- Progress Bar Banner -->
+      <div id="progress-panel" class="progress-panel hidden">
+        <div class="progress-text" id="progress-label">Processing resumes...</div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Page Container -->
+      <section id="page-root" class="page-root"></section>
+    </main>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

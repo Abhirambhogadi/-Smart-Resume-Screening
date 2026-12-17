@@ -1,0 +1,19 @@
+Job Title: Junior AI / ML & NLP Engineer
+
+About the Role:
+We are looking for a Junior AI / ML & NLP Engineer to build automated text analytics and candidate screening pipelines.
+
+Required Skills:
+- Python, Scikit-learn, NumPy, Pandas
+- Natural Language Processing (NLP), NLTK, spaCy
+- TF-IDF vectorization and Cosine Similarity
+- Logistic Regression classification and K-Means clustering
+- Data visualization using Matplotlib and Seaborn
+- Web deployment using Streamlit or Flask
+- Version control with Git and GitHub
+
+Qualifications:
+- B.Tech / B.E / M.Tech / M.Sc in Computer Science, Data Science, or Artificial Intelligence.
+
+Required Experience:
+- Minimum 1 year of hands-on internship or project/industry experience in Python and Machine Learning.

@@ -1,0 +1,15 @@
+Job Title: Data Analyst & BI Specialist
+
+About the Role:
+We need a Data Analyst to transform raw operational datasets into actionable dashboards and statistical insights.
+
+Required Skills:
+- SQL, MySQL, Python, Pandas, NumPy
+- Matplotlib, Seaborn, Power BI, Tableau, Excel
+- Exploratory Data Analysis (EDA), Statistics, Hypothesis Testing, A/B Testing, ETL
+
+Qualifications:
+- B.Sc / B.Tech / M.Sc in Statistics, Mathematics, Data Science, or Computer Science.
+
+Required Experience:
+- Minimum 1 year of experience in data analysis and dashboard reporting.

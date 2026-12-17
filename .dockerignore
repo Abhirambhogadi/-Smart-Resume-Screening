@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+uploads/*.pdf
+uploads/*.docx
+uploads/*.txt
+outputs/*.json
+outputs/*.csv
+data/app_state.db*
+.git/

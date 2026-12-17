@@ -1,0 +1,21 @@
+Ananya Desai
+Email: ananya.desai@example.com | Phone: +91 98330 44556
+
+SUMMARY
+Data Scientist with 2 years of experience in machine learning, statistical modeling, Python, and interactive visualization.
+
+EDUCATION
+M.Sc in Data Science, Christ University Bengaluru (2021 - 2023)
+B.Sc in Mathematics, Fergusson College Pune (2018 - 2021)
+
+SKILLS
+Python, Scikit-learn, TensorFlow, Keras, Pandas, NumPy, Matplotlib, Seaborn, SQL, K-Means, Random Forest, XGBoost, Logistic Regression, Cross-Validation, EDA, Streamlit, Git
+
+EXPERIENCE
+Junior Data Scientist - InsightSphere Analytics (2023 - Present, 2 years)
+- Built demand forecasting and customer segmentation models using K-Means clustering and XGBoost.
+- Created executive Streamlit dashboards displaying model metrics and feature importance.
+
+PROJECTS
+Credit Risk Prediction Engine: Trained Logistic Regression and Random Forest with Stratified K-Fold cross-validation.
+Retail Customer Segmentation: Applied TF-IDF on product reviews and K-Means clustering for marketing personas.

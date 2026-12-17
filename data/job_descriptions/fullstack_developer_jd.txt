@@ -1,0 +1,16 @@
+Job Title: Full-Stack Web & API Developer
+
+About the Role:
+Seeking a Full-Stack Developer to design responsive user interfaces and scalable backend REST APIs.
+
+Required Skills:
+- JavaScript, TypeScript, React, HTML, CSS
+- Python (Flask or FastAPI) or Node.js (Express)
+- PostgreSQL, MySQL, or MongoDB
+- REST API design, Git, Docker
+
+Qualifications:
+- B.Tech / B.E / BCA / MCA in Computer Science or Information Technology.
+
+Required Experience:
+- Minimum 2 years of experience in full-stack web application development.

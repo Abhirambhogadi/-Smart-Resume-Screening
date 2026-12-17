@@ -1,0 +1,193 @@
+"""Tests for FastAPI REST API, Authentication, Security Headers, Charts, and Multi-User Concurrency."""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from backend.app import create_app
+
+
+def test_health_frontend_and_security_headers(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test.db")
+    with TestClient(app) as client:
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json()["status"] == "ok"
+        assert health.headers["x-content-type-options"] == "nosniff"
+        assert health.headers["x-frame-options"] == "DENY"
+
+        index = client.get("/")
+        assert index.status_code == 200
+        assert "viewport" in index.text
+        assert "Smart Resume Screening System" in index.text
+
+        css = client.get("/static/css/styles.css")
+        assert css.status_code == 200
+        assert "@media (max-width: 768px)" in css.text
+
+
+def test_auth_registration_login_logout_and_unauthorized_guard(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test_auth.db")
+    with TestClient(app) as client:
+        # Unauthenticated calls must fail with 401
+        assert client.get("/api/resumes").status_code == 401
+
+        reg = client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Test Recruiter",
+                "username": "recruiter1",
+                "email": "recruiter1@example.com",
+                "password": "StrongPassword123!",
+            },
+        )
+        assert reg.status_code == 200
+        assert reg.json()["user"]["username"] == "recruiter1"
+
+        me = client.get("/api/auth/me")
+        assert me.status_code == 200
+        assert me.json()["user"]["email"] == "recruiter1@example.com"
+
+        client.post("/api/auth/logout")
+        assert client.get("/api/auth/me").status_code == 401
+
+        bad_login = client.post(
+            "/api/auth/login",
+            json={"email_or_username": "recruiter1", "password": "WrongPassword"},
+        )
+        assert bad_login.status_code == 401
+
+        good_login = client.post(
+            "/api/auth/login",
+            json={"email_or_username": "recruiter1@example.com", "password": "StrongPassword123!"},
+        )
+        assert good_login.status_code == 200
+        assert client.get("/api/auth/me").status_code == 200
+
+
+def test_end_to_end_api_upload_screen_charts_export_and_review(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test_e2e.db")
+    with TestClient(app) as client:
+        demo = client.post("/api/auth/demo")
+        assert demo.status_code == 200
+
+        # Upload real TXT resume via multipart upload
+        resp = client.post(
+            "/api/resumes/upload",
+            files=[
+                (
+                    "files",
+                    (
+                        "dev_candidate.txt",
+                        b"Siddharth Rao\nEmail: sid@example.com\nPhone: +91 98765 11122\n"
+                        b"EDUCATION\nB.Tech Computer Science\n"
+                        b"SKILLS\nPython, Scikit-learn, NLTK, TF-IDF, Streamlit, Git\n"
+                        b"EXPERIENCE\n2 years ML Engineer",
+                        "text/plain",
+                    ),
+                )
+            ],
+        )
+        assert resp.status_code == 200
+        assert resp.json()["uploaded"][0]["email"].startswith("s***@")
+
+        # Also load sample resumes
+        samples = client.post("/api/resumes/load-samples")
+        assert samples.status_code == 200
+        assert samples.json()["loaded_count"] >= 8
+
+        # Update JD
+        jd_resp = client.put(
+            "/api/jd",
+            json={
+                "job_title": "AI / ML Engineer",
+                "raw_text": "Seeking an AI / ML Engineer with Python, Scikit-learn, NLTK, TF-IDF, and Streamlit experience. Minimum 1 year.",
+                "custom_required_skills": ["python", "scikit-learn", "nltk", "tf-idf"],
+                "min_experience_years": 1.0,
+            },
+        )
+        assert jd_resp.status_code == 200
+
+        # Run screening pipeline
+        scr = client.post("/api/screening/run", json={"n_clusters": 3, "prefer_spacy": False})
+        assert scr.status_code == 200
+        bundle = scr.json()["bundle"]
+        assert len(bundle["ranked_matches"]) >= 9
+        top_id = bundle["ranked_matches"][0]["resume_id"]
+
+        # Human review override
+        rev = client.put(
+            f"/api/candidates/{top_id}/review",
+            json={"status": "Shortlisted (Human Verified)", "notes": "Strong NLP match"},
+        )
+        assert rev.status_code == 200
+        latest = client.get("/api/screening/latest").json()["bundle"]
+        assert latest["ranked_matches"][0]["human_review_status"] == "Shortlisted (Human Verified)"
+
+        # Charts & CSV Export
+        for chart_name in ("ranking", "categories", "skill_gap", "confusion_matrix", "clusters"):
+            c_resp = client.get(f"/api/charts/{chart_name}")
+            assert c_resp.status_code == 200
+            assert c_resp.headers["content-type"] == "image/png"
+            assert c_resp.content.startswith(b"\x89PNG")
+
+        csv_resp = client.get("/api/export/csv")
+        assert csv_resp.status_code == 200
+        assert "candidate_name" in csv_resp.text
+
+
+def test_multi_user_concurrent_isolation(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test_concurrent.db")
+    with TestClient(app) as client:
+        t1 = client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "User One",
+                "username": "user_one",
+                "email": "u1@example.com",
+                "password": "Password123!",
+            },
+        ).json()["token"]
+        t2 = client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "User Two",
+                "username": "user_two",
+                "email": "u2@example.com",
+                "password": "Password123!",
+            },
+        ).json()["token"]
+
+        def run_for_user(token: str, filename: str, candidate_text: bytes) -> list[str]:
+            headers = {"Authorization": f"Bearer {token}"}
+            up = client.post(
+                "/api/resumes/upload",
+                headers=headers,
+                files=[("files", (filename, candidate_text, "text/plain"))],
+            )
+            assert up.status_code == 200
+            scr = client.post("/api/screening/run", headers=headers, json={"n_clusters": 2})
+            assert scr.status_code == 200
+            return [m["candidate_name"] for m in scr.json()["bundle"]["ranked_matches"]]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(
+                run_for_user,
+                t1,
+                "alice.txt",
+                b"Alice Alpha\nEmail: alice@example.com\nSkills: Python, Scikit-learn, NLTK",
+            )
+            f2 = pool.submit(
+                run_for_user,
+                t2,
+                "bob.txt",
+                b"Bob Beta\nEmail: bob@example.com\nSkills: React, TypeScript, CSS",
+            )
+            names_1 = f1.result()
+            names_2 = f2.result()
+
+        assert names_1 == ["Alice Alpha"]
+        assert names_2 == ["Bob Beta"]

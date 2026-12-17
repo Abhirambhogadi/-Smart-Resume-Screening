@@ -1,0 +1,73 @@
+id,category,text
+1,Data Science & ML,Machine Learning Engineer skilled in Python Scikit-learn Pandas NumPy feature engineering cross-validation Logistic Regression Random Forest XGBoost model evaluation Streamlit.
+2,Data Science & ML,Data Scientist with M.Sc Data Science experience in regression classification K-Means clustering Matplotlib Seaborn EDA hyperparameter tuning Scikit-learn TensorFlow.
+3,Data Science & ML,AI ML Intern built predictive modeling pipelines using Scikit-learn NumPy Pandas Jupyter Notebook Logistic Regression decision tree cross validation F1 score.
+4,Data Science & ML,Applied ML Engineer working on credit risk scoring LightGBM XGBoost feature selection Python SQL model deployment MLflow Matplotlib.
+5,Data Science & ML,Junior Data Scientist experienced in supervised unsupervised learning K-Means PCA Scikit-learn Python Pandas statistical modeling hypothesis testing.
+6,Data Science & ML,Deep Learning and ML Specialist proficient in TensorFlow Keras PyTorch Scikit-learn computer vision OpenCV Python NumPy model evaluation.
+7,Data Science & ML,Predictive Analytics Developer building churn and fraud detection models in Python Scikit-learn Logistic Regression Random Forest precision recall.
+8,Data Science & ML,Machine Learning Researcher focused on tabular data feature engineering ensemble learning cross-validation Scikit-learn Matplotlib Seaborn.
+9,Data Science & ML,ML Capstone Developer implemented classification and clustering algorithms in Python Scikit-learn Pandas NumPy Jupyter Google Colab.
+10,Data Science & ML,Quantitative Data Scientist strong in Python R statistics regression clustering TensorFlow Keras Scikit-learn A/B testing.
+11,Data Science & ML,AI Engineer experienced in training evaluating and deploying Scikit-learn and PyTorch models using Flask FastAPI Docker.
+12,Data Science & ML,Data Science Associate skilled in exploratory data analysis Pandas NumPy Scikit-learn K-Means clustering anomaly detection.
+13,NLP & AI Engineering,NLP Engineer specializing in NLTK spaCy TF-IDF cosine similarity tokenization lemmatization text classification Logistic Regression Python.
+14,NLP & AI Engineering,Natural Language Processing Developer experienced with BERT Transformers Hugging Face named entity recognition NER sentiment analysis PyTorch.
+15,NLP & AI Engineering,AI NLP Specialist built smart resume screening system using pdfplumber python-docx NLTK preprocessing TF-IDF vectors cosine similarity.
+16,NLP & AI Engineering,Conversational AI and LLM Engineer skilled in RAG vector search Transformers spaCy FastAPI Python prompt engineering text mining.
+17,NLP & AI Engineering,Computational Linguist and ML Engineer working on document parsing OCR text cleaning lemmatization stopword removal Scikit-learn.
+18,NLP & AI Engineering,NLP Data Scientist proficient in Word2Vec TF-IDF topic modeling K-Means document clustering NLTK spaCy Python Streamlit.
+19,NLP & AI Engineering,Text Analytics Engineer developed automated ticket routing classifier with Logistic Regression TF-IDF cross-validation precision recall F1.
+20,NLP & AI Engineering,Applied NLP Researcher experienced in semantic similarity cosine similarity sentence transformers Hugging Face PyTorch FastAPI.
+21,NLP & AI Engineering,Resume Parsing & Information Extraction Developer using regex spaCy NER NLTK pdfplumber PyPDF2 python-docx Python.
+22,NLP & AI Engineering,Generative AI & NLP Engineer building document intelligence pipelines with LLMs Transformers spaCy Python REST API.
+23,NLP & AI Engineering,Speech and Text AI Engineer skilled in sequence modeling PyTorch Hugging Face tokenization lemmatization NLTK.
+24,NLP & AI Engineering,Document AI Specialist automating contract classification and skill gap extraction with TF-IDF Scikit-learn spaCy.
+25,Software & Backend Development,Backend Software Engineer proficient in Python FastAPI Flask Django PostgreSQL MySQL Redis REST API microservices Docker.
+26,Software & Backend Development,Java Backend Developer experienced in Spring Boot Hibernate microservices Oracle SQL REST API unit testing Git CI/CD.
+27,Software & Backend Development,Senior Backend Engineer building scalable distributed systems in Go Python PostgreSQL MongoDB Redis Kafka Linux.
+28,Software & Backend Development,Software Development Engineer skilled in C++ Java Python data structures algorithms SQL REST API system design Git.
+29,Software & Backend Development,API Platform Engineer developing high-throughput FastAPI and Django backends with PostgreSQL SQLite authentication Docker.
+30,Software & Backend Development,Python Backend Developer creating ETL services RESTful APIs Flask SQLAlchemy MySQL pytest GitHub Actions.
+31,Software & Backend Development,Enterprise Java Developer experienced in Spring Boot REST API microservices Jenkins Docker SQL Server agile scrum.
+32,Software & Backend Development,Systems Software Engineer working in Python C++ Linux bash scripting database optimization PostgreSQL Redis.
+33,Software & Backend Development,Backend Application Developer building payment and order APIs using Node.js Express MongoDB PostgreSQL REST API.
+34,Software & Backend Development,Core Software Engineer focused on backend architecture caching Redis relational databases MySQL automated testing.
+35,Software & Backend Development,Cloud-Native Backend Developer using Python FastAPI Go Kubernetes Docker gRPC REST API PostgreSQL.
+36,Software & Backend Development,Junior Software Engineer skilled in Python Java SQL OOP REST API Flask Git debugging.
+37,Frontend & Full-Stack Development,Full-Stack Developer experienced in React TypeScript JavaScript HTML CSS Node.js Express MongoDB REST API Git.
+38,Frontend & Full-Stack Development,Frontend Engineer building responsive UI dashboards using React Redux TypeScript Tailwind CSS HTML5 CSS3.
+39,Frontend & Full-Stack Development,MERN Stack Developer skilled in MongoDB Express React Node.js JavaScript REST API GraphQL JWT authentication.
+40,Frontend & Full-Stack Development,Python Full-Stack Developer combining React frontend with Flask Django backend PostgreSQL Docker Git.
+41,Frontend & Full-Stack Development,UI/UX and Frontend Web Developer proficient in Angular TypeScript JavaScript HTML CSS responsive web design.
+42,Frontend & Full-Stack Development,Full-Stack Software Engineer building SaaS recruitment portals with React Next.js Node.js PostgreSQL GraphQL.
+43,Frontend & Full-Stack Development,Web Application Developer experienced in Vue.js JavaScript HTML CSS PHP MySQL REST API Git.
+44,Frontend & Full-Stack Development,Senior Frontend Architect optimizing React TypeScript web performance accessibility testing CI/CD.
+45,Frontend & Full-Stack Development,Full-Stack Engineer creating interactive analytics portals using React TypeScript Python FastAPI PostgreSQL.
+46,Frontend & Full-Stack Development,JavaScript Developer experienced in React Node.js Express TypeScript CSS3 automated browser testing.
+47,Frontend & Full-Stack Development,Web Developer skilled in HTML CSS JavaScript React Bootstrap Python Flask SQLite.
+48,Frontend & Full-Stack Development,Product Full-Stack Engineer building responsive customer dashboards React GraphQL Node.js Docker.
+49,Data Analytics & BI,Data Analyst skilled in SQL Power BI Tableau Excel Python Pandas NumPy Matplotlib Seaborn KPI dashboards.
+50,Data Analytics & BI,Business Intelligence Analyst creating executive Power BI reports DAX SQL Server ETL data warehousing.
+51,Data Analytics & BI,Reporting & Data Analyst experienced in exploratory data analysis EDA Matplotlib Seaborn Excel pivot tables SQL.
+52,Data Analytics & BI,Product Data Analyst conducting A/B testing hypothesis testing funnel analysis SQL Python Pandas Tableau.
+53,Data Analytics & BI,Marketing Analytics Specialist proficient in Google Analytics SQL Excel Power BI cohort segmentation visualization.
+54,Data Analytics & BI,Financial Data Analyst skilled in SQL Oracle Excel Python Pandas statistical analysis variance reporting.
+55,Data Analytics & BI,Operations Analyst automating weekly KPI dashboards with Python ETL MySQL Power BI Seaborn.
+56,Data Analytics & BI,Senior BI Developer designing star schemas ETL pipelines SQL Tableau Power BI data governance.
+57,Data Analytics & BI,Junior Data Analyst trained in Python Pandas NumPy Matplotlib Seaborn SQL Excel statistics.
+58,Data Analytics & BI,Healthcare Data Analyst performing cohort queries SQL Python visualization Tableau data cleaning.
+59,Data Analytics & BI,E-Commerce Insights Analyst analyzing conversion metrics A/B testing SQL Power BI Python.
+60,Data Analytics & BI,MIS & Data Visualization Analyst building automated Excel and Tableau reports from MySQL databases.
+61,Cloud & DevOps Engineering,DevOps Engineer experienced in AWS Docker Kubernetes Terraform CI/CD Jenkins GitHub Actions Linux Bash.
+62,Cloud & DevOps Engineering,Cloud Infrastructure Engineer managing Azure GCP Kubernetes clusters automated deployments monitoring.
+63,Cloud & DevOps Engineering,Site Reliability Engineer SRE skilled in Linux Python Bash Kubernetes Prometheus Grafana Docker AWS.
+64,Cloud & DevOps Engineering,MLOps & Cloud Engineer deploying ML models with Docker Kubernetes MLflow FastAPI CI/CD AWS.
+65,Cloud & DevOps Engineering,Cloud Architect designing high-availability VPC IAM EKS Kubernetes Terraform pipelines on AWS.
+66,Cloud & DevOps Engineering,Build and Release Engineer automating CI/CD Jenkins GitLab CI Docker container registries Linux.
+67,Cloud & DevOps Engineering,Platform Engineer managing multi-cluster Kubernetes Helm charts AWS GCP security compliance.
+68,Cloud & DevOps Engineering,Junior Cloud DevOps Engineer skilled in Linux shell scripting Bash Git Docker AWS EC2 S3.
+69,Cloud & DevOps Engineering,Infrastructure Automation Engineer using Ansible Terraform Python Bash AWS CI/CD pipelines.
+70,Cloud & DevOps Engineering,Kubernetes Administrator CKA managing containerized microservices Docker networking monitoring.
+71,Cloud & DevOps Engineering,Cloud Operations Specialist supporting Azure VMs Kubernetes backups incident response Linux.
+72,Cloud & DevOps Engineering,DevSecOps Engineer integrating container scanning CI/CD pipelines GitHub Actions Docker AWS.

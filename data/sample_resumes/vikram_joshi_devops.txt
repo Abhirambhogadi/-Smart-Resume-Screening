@@ -1,0 +1,22 @@
+Vikram Joshi
+Email: vikram.joshi@example.com | Phone: +91 98220 33445
+
+SUMMARY
+Cloud & DevOps Engineer with 4 years of experience automating Kubernetes deployments, AWS infrastructure, and CI/CD pipelines.
+
+EDUCATION
+B.E in Electronics and Communication, BMS College of Engineering (2017 - 2021)
+
+SKILLS
+AWS, Azure, GCP, Docker, Kubernetes, Linux, Bash, Python, CI/CD, Jenkins, Git, GitHub, MLflow, PostgreSQL, Monitoring
+
+EXPERIENCE
+DevOps Engineer - ScaleGrid Cloud (2022 - Present, 3 years)
+- Automated containerized ML and web workloads on AWS EKS (Kubernetes) and Docker.
+- Built Jenkins and GitHub Actions CI/CD workflows reducing deployment time by 45%.
+Junior Systems Engineer - InfraCore (2021 - 2022, 1 year)
+- Managed Linux servers, bash automation scripts, and cloud backup policies.
+
+PROJECTS
+Zero-Downtime K8s Deployment Pipeline: Automated multi-stage Docker builds and canary rollouts.
+ML Model Serving Infrastructure: Containerized Scikit-learn and FastAPI services with health checks.
