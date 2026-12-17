@@ -206,6 +206,7 @@ def test_vercel_configuration_and_serverless_env(monkeypatch, tmp_path: Path) ->
     assert parsed_toml["tool"]["vercel"]["entrypoint"] == "backend.app:app"
 
     monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_ENV", "production")
     monkeypatch.setenv("VERCEL_URL", "smart-resume.vercel.app")
     importlib.reload(src_config)
     try:
@@ -215,7 +216,22 @@ def test_vercel_configuration_and_serverless_env(monkeypatch, tmp_path: Path) ->
         origins, regex = backend_app._resolve_allowed_origins()
         assert "https://smart-resume.vercel.app" in origins
         assert regex is not None
+
+        # Verify .vercelignore keeps backend/app.py and frontend assets while ignoring root /app.py
+        vercelignore = (Path(__file__).resolve().parent.parent / ".vercelignore").read_text(encoding="utf-8").splitlines()
+        assert "/app.py" in vercelignore
+        assert "app.py" not in vercelignore
+
+        # Verify FastAPI app boots and serves /, /api/health, /docs, /static under serverless env
+        serverless_app = backend_app.create_app(db_path=tmp_path / "vercel_sim.db")
+        with TestClient(serverless_app) as client:
+            assert client.get("/").status_code == 200
+            assert client.get("/api/health").status_code == 200
+            assert client.get("/docs").status_code == 200
+            assert client.get("/static/css/styles.css").status_code == 200
+            assert client.get("/static/js/app.js").status_code == 200
     finally:
         monkeypatch.delenv("VERCEL", raising=False)
+        monkeypatch.delenv("VERCEL_ENV", raising=False)
         monkeypatch.delenv("VERCEL_URL", raising=False)
         importlib.reload(src_config)
