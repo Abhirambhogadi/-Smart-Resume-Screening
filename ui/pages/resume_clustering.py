@@ -22,20 +22,37 @@ def render_resume_clustering() -> None:
         return
 
     n_resumes = len(bundle.resumes)
-    max_k = max(2, min(6, n_resumes))
 
     col_ctrl, col_metrics = st.columns([1.0, 1.8])
     with col_ctrl:
         st.markdown('<div class="panel-card">', unsafe_allow_html=True)
         st.subheader("Clustering Controls")
-        requested_k = st.slider(
-            "Number of Clusters (K)",
-            min_value=2,
-            max_value=max_k,
-            value=min(bundle.clustering.effective_k, max_k),
+        if n_resumes < 2:
+            st.warning(
+                "At least 2 resumes are required for K-Means clustering. Please upload more resumes to enable multi-cluster grouping."
+            )
+            requested_k = 1
+        elif n_resumes == 2:
+            requested_k = 2
+            st.info(
+                "Exactly 2 resumes uploaded — Number of Clusters (K) is automatically set to 2."
+            )
+        else:
+            max_k = min(10, n_resumes)
+            default_k = max(2, min(bundle.clustering.effective_k, max_k))
+            requested_k = st.slider(
+                "Number of Clusters (K)",
+                min_value=2,
+                max_value=max_k,
+                value=default_k,
+            )
+
+        if st.button(
+            "Re-Run K-Means Clustering",
+            type="primary",
+            use_container_width=True,
             disabled=(n_resumes < 2),
-        )
-        if st.button("Re-Run K-Means Clustering", type="primary", use_container_width=True, disabled=(n_resumes < 2)):
+        ):
             new_clustering = cluster_resumes(
                 resume_ids=[r.resume_id for r in bundle.resumes],
                 candidate_names=[r.candidate_name for r in bundle.resumes],
