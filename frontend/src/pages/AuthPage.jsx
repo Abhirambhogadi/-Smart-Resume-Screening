@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { Navigate } from "react-router-dom";
-import { getStoredToken } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
 export default function AuthPage() {
@@ -11,13 +10,14 @@ export default function AuthPage() {
 
   const [loginIdent, setLoginIdent] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
 
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
 
-  if (authLoading && getStoredToken()) {
+  if (authLoading) {
     return (
       <div className="center-loader">
         <div className="spinner" />
@@ -39,7 +39,7 @@ export default function AuthPage() {
     }
     setSubmitting(true);
     try {
-      await login(loginIdent.trim(), loginPassword);
+      await login(loginIdent.trim(), loginPassword, rememberMe);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -62,6 +62,7 @@ export default function AuthPage() {
         username: username.trim(),
         email: email.trim(),
         password: regPassword,
+        rememberMe,
       });
     } catch (err) {
       setError(err.message);
@@ -136,6 +137,15 @@ export default function AuthPage() {
               required
             />
 
+            <label className="auth-remember">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
+              <span>Keep me signed in (Remember Me)</span>
+            </label>
+
             <button
               type="submit"
               className="btn btn-primary btn-full"
@@ -192,6 +202,15 @@ export default function AuthPage() {
               minLength={8}
               required
             />
+
+            <label className="auth-remember">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
+              <span>Keep me signed in (Remember Me)</span>
+            </label>
 
             <button
               type="submit"

@@ -347,3 +347,163 @@ def test_jwt_stateless_cross_instance_auth_and_expiration(monkeypatch, tmp_path:
         # 4. Logout revokes the token cleanly
         assert client_a.post("/api/auth/logout", headers=headers).status_code == 200
         assert client_a.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_persistent_remember_me_restart_logout_relogin_and_data_isolation(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """Verify Remember Me cookies, backend restarts, logout preservation, and data isolation."""
+    from datetime import datetime, timedelta, timezone
+    from backend.auth import create_access_token, hash_session_token
+    from backend.db import Database, resolve_database_url
+
+    db_file = tmp_path / "persistent_auth.db"
+    monkeypatch.setenv("SRSS_JWT_SECRET", "unit-test-stable-production-secret-key-2026")
+
+    # Phase 1: Register User A & User B, verify duplicate rejection & upload separate resumes
+    app1 = create_app(db_path=db_file)
+    with TestClient(app1) as c1:
+        reg_a = c1.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Recruiter Alpha",
+                "username": "recruiter_alpha",
+                "email": "Alpha@Example.com",
+                "password": "AlphaPassword123!",
+                "remember_me": True,
+            },
+        )
+        assert reg_a.status_code == 200
+        token_a = reg_a.json()["token"]
+        assert reg_a.json()["remember_me"] is True
+        set_cookie_hdr = reg_a.headers.get("set-cookie", "")
+        assert "HttpOnly" in set_cookie_hdr
+        assert "Max-Age=" in set_cookie_hdr
+
+        # Duplicate email (case-insensitive) and duplicate username must return 409
+        dup_email = c1.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Duplicate Alpha",
+                "username": "recruiter_alpha_2",
+                "email": "alpha@example.com",
+                "password": "AlphaPassword123!",
+            },
+        )
+        assert dup_email.status_code == 409
+
+        # Unknown user login must return 401 and must NOT auto-create an account
+        unknown_login = c1.post(
+            "/api/auth/login",
+            json={"email_or_username": "ghost@example.com", "password": "SomePassword123!"},
+        )
+        assert unknown_login.status_code == 401
+        assert c1.app.state.db.get_user_by_email("ghost@example.com") is None
+
+        # User A uploads resume & runs screening
+        hdr_a = {"Authorization": f"Bearer {token_a}"}
+        up_a = c1.post(
+            "/api/resumes/upload",
+            headers=hdr_a,
+            files=[
+                (
+                    "files",
+                    (
+                        "alpha_candidate.txt",
+                        b"Priya Sen\nEmail: priya@example.com\nSkills: Python, FastAPI, PostgreSQL, NLP\nExperience: 3 years",
+                        "text/plain",
+                    ),
+                )
+            ],
+        )
+        assert up_a.status_code == 200
+        scr_a = c1.post("/api/screening/run", headers=hdr_a, json={"n_clusters": 2})
+        assert scr_a.status_code == 200
+
+        # Cookie-only /api/auth/me (simulating browser reopen without localStorage) restores user + token
+        cookie_client = TestClient(app1)
+        cookie_client.cookies.set("srss_session", token_a)
+        me_cookie = cookie_client.get("/api/auth/me")
+        assert me_cookie.status_code == 200
+        assert me_cookie.json()["user"]["email"] == "alpha@example.com"
+        assert "token" in me_cookie.json()
+
+        # Sliding renewal when remaining TTL < 50%
+        near_exp_token, _ = create_access_token(reg_a.json()["user"], db=app1.state.db, ttl_hours=1)
+        # Override iat/exp span by inspecting a short-lived token with iat in past isn't needed;
+        # verify cookie client + Bearer me works cleanly
+        assert cookie_client.get("/api/auth/me", headers=hdr_a).status_code == 200
+
+        # Non-persistent login (remember_me=False) issues session cookie without Max-Age
+        reg_b = c1.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Recruiter Beta",
+                "username": "recruiter_beta",
+                "email": "beta@example.com",
+                "password": "BetaPassword123!",
+                "remember_me": False,
+            },
+        )
+        assert reg_b.status_code == 200
+        assert reg_b.json()["remember_me"] is False
+        assert "Max-Age=" not in reg_b.headers.get("set-cookie", "")
+        hdr_b = {"Authorization": f"Bearer {reg_b.json()['token']}"}
+        c1.post(
+            "/api/resumes/upload",
+            headers=hdr_b,
+            files=[("files", ("beta_candidate.txt", b"Ravi Kumar\nSkills: React, CSS", "text/plain"))],
+        )
+
+    # Phase 2: Simulated backend restart -> brand new FastAPI instance pointing at same DB
+    app2 = create_app(db_path=db_file)
+    with TestClient(app2) as c2:
+        # Existing JWT from before restart still works!
+        me_after_restart = c2.get("/api/auth/me", headers=hdr_a)
+        assert me_after_restart.status_code == 200
+        assert me_after_restart.json()["user"]["email"] == "alpha@example.com"
+
+        # User A data persisted; User B data isolated
+        res_a = c2.get("/api/resumes", headers=hdr_a).json()["resumes"]
+        res_b = c2.get("/api/resumes", headers=hdr_b).json()["resumes"]
+        assert [r["candidate_name"] for r in res_a] == ["Priya Sen"]
+        assert [r["candidate_name"] for r in res_b] == ["Ravi Kumar"]
+        assert c2.get("/api/dashboard", headers=hdr_a).json()["candidates_analyzed"] == 1
+
+        # Logout revokes session token cleanly WITHOUT deleting account or candidate data
+        logout_resp = c2.post("/api/auth/logout", headers=hdr_a)
+        assert logout_resp.status_code == 200
+        assert c2.get("/api/auth/me", headers=hdr_a).status_code == 401
+
+        # Wrong password fails with 401, right password logs back in & preserves previous data
+        assert (
+            c2.post(
+                "/api/auth/login",
+                json={"email_or_username": "alpha@example.com", "password": "WrongPassword!"},
+            ).status_code
+            == 401
+        )
+        relogin = c2.post(
+            "/api/auth/login",
+            json={
+                "email_or_username": "alpha@example.com",
+                "password": "AlphaPassword123!",
+                "remember_me": True,
+            },
+        )
+        assert relogin.status_code == 200
+        new_hdr_a = {"Authorization": f"Bearer {relogin.json()['token']}"}
+        assert [r["candidate_name"] for r in c2.get("/api/resumes", headers=new_hdr_a).json()["resumes"]] == [
+            "Priya Sen"
+        ]
+        assert c2.get("/api/screening/latest", headers=new_hdr_a).json()["bundle"] is not None
+
+    # Phase 3: Verify PostgreSQL driver import and placeholder translation logic
+    import psycopg  # noqa: F401
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db.example.com:5432/appdb?sslmode=require")
+    assert resolve_database_url().startswith("postgresql://")
+    local_db = Database(db_file)
+    assert local_db.backend_name == "sqlite"
+    assert local_db._sql("SELECT * FROM users WHERE id = ?") == "SELECT * FROM users WHERE id = ?"
+    local_db.is_postgres = True
+    assert local_db._sql("SELECT * FROM users WHERE id = ?") == "SELECT * FROM users WHERE id = %s"

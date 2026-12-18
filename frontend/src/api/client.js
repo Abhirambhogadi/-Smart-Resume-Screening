@@ -4,6 +4,7 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "")
   .replace(/\/+$/, "")
   .replace(/\/api$/, "");
 const TOKEN_KEY = "srss_token";
+const REMEMBER_KEY = "srss_remember_me";
 const PUBLIC_AUTH_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/register",
@@ -11,15 +12,40 @@ const PUBLIC_AUTH_PATHS = new Set([
   "/api/health",
 ]);
 
-export function getStoredToken() {
-  return localStorage.getItem(TOKEN_KEY);
+export function getStoredRememberMe() {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) !== "0";
+  } catch {
+    return true;
+  }
 }
 
-export function setStoredToken(token) {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
+export function getStoredToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token, rememberMe = getStoredRememberMe()) {
+  try {
+    if (token) {
+      localStorage.setItem(REMEMBER_KEY, rememberMe ? "1" : "0");
+      if (rememberMe) {
+        localStorage.setItem(TOKEN_KEY, token);
+        sessionStorage.removeItem(TOKEN_KEY);
+      } else {
+        sessionStorage.setItem(TOKEN_KEY, token);
+        localStorage.removeItem(TOKEN_KEY);
+      }
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(REMEMBER_KEY);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors cleanly; HttpOnly cookie remains active.
   }
 }
 
@@ -62,11 +88,18 @@ apiClient.interceptors.response.use(
       setStoredToken(null);
       unauthorizedHandler();
     }
-    const detail =
-      error?.response?.data?.detail ||
-      error?.message ||
-      "Unexpected network error occurred.";
-    return Promise.reject(new Error(detail));
+    const rawDetail = error?.response?.data?.detail;
+    let detail = error?.message || "Unexpected network error occurred.";
+    if (Array.isArray(rawDetail)) {
+      detail = rawDetail
+        .map((item) => (typeof item === "string" ? item : item?.msg || JSON.stringify(item)))
+        .join(" ");
+    } else if (typeof rawDetail === "string" && rawDetail.trim()) {
+      detail = rawDetail;
+    }
+    const wrapped = new Error(detail);
+    wrapped.status = status || 0;
+    return Promise.reject(wrapped);
   }
 );
 

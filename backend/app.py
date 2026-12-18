@@ -17,14 +17,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.auth import (
+    REMEMBER_ME_HOURS,
     SESSION_COOKIE_NAME,
     create_user_session,
     ensure_demo_recruiter,
-    extract_bearer_or_cookie_token,
+    extract_candidate_tokens,
     get_current_user,
     get_db,
     hash_password,
     hash_session_token,
+    maybe_refresh_session,
     resolve_db,
     verify_password,
 )
@@ -35,7 +37,7 @@ from backend.charts import (
     render_ranking_chart_png,
     render_skill_gap_matrix_png,
 )
-from backend.db import Database
+from backend.db import Database, DatabaseIntegrityError
 from src.classifier import ResumeCategoryClassifier
 from src.clusterer import cluster_resumes
 from src.config import BASE_DIR, HUMAN_REVIEW_STATUSES, JOB_DESCRIPTIONS_DIR, SAMPLE_RESUMES_DIR
@@ -59,11 +61,13 @@ class RegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=40)
     email: str = Field(min_length=5, max_length=120)
     password: str = Field(min_length=8, max_length=128)
+    remember_me: bool = Field(default=True)
 
 
 class LoginRequest(BaseModel):
     email_or_username: str = Field(min_length=3, max_length=120)
     password: str = Field(min_length=4, max_length=128)
+    remember_me: bool = Field(default=True)
 
 
 class JobDescriptionUpdate(BaseModel):
@@ -186,14 +190,14 @@ def _resolve_allowed_origins() -> tuple[list[str], str | None]:
     return list(dict.fromkeys(origins)), r"https://.*\.vercel\.app"
 
 
-def _set_auth_cookie(response: Response, token: str) -> None:
+def _set_auth_cookie(response: Response, token: str, remember_me: bool = True) -> None:
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
         samesite="lax",
         secure=_is_https_env(),
-        max_age=60 * 60 * 24,
+        max_age=(REMEMBER_ME_HOURS * 3600) if remember_me else None,
         path="/",
     )
 
@@ -256,8 +260,15 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     # ---- Health & Frontend ----
 
     @application.get("/api/health")
-    def health_check() -> dict:
-        return {"status": "ok", "service": "smart-resume-screening-system", "version": "2.0.0"}
+    def health_check(request: Request) -> dict:
+        db = resolve_db(request.app)
+        return {
+            "status": "ok",
+            "service": "smart-resume-screening-system",
+            "version": "2.0.0",
+            "database": db.backend_name,
+            "persistent_storage": db.is_persistent,
+        }
 
     def _resolve_index_file() -> Path | None:
         dist_index = DIST_DIR / "index.html"
@@ -291,17 +302,27 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         if db.get_user_by_username(payload.username):
             raise HTTPException(status_code=409, detail="Username is already taken.")
 
-        user = db.create_user(
-            username=payload.username,
-            email=payload.email,
-            full_name=payload.full_name,
-            password_hash=hash_password(payload.password),
+        try:
+            user = db.create_user(
+                username=payload.username,
+                email=payload.email,
+                full_name=payload.full_name,
+                password_hash=hash_password(payload.password),
+            )
+        except DatabaseIntegrityError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="An account with this email or username already exists.",
+            ) from exc
+
+        raw_token, expires_at = create_user_session(
+            db, user["id"], user=user, remember_me=payload.remember_me
         )
-        raw_token, expires_at = create_user_session(db, user["id"], user=user)
-        _set_auth_cookie(response, raw_token)
+        _set_auth_cookie(response, raw_token, remember_me=payload.remember_me)
         return {
             "token": raw_token,
             "expires_at": expires_at,
+            "remember_me": payload.remember_me,
             "user": {
                 "id": user["id"],
                 "username": user["username"],
@@ -316,13 +337,16 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         ident = payload.email_or_username.strip()
         user = db.get_user_by_email(ident) if "@" in ident else db.get_user_by_username(ident)
         if not user or not verify_password(payload.password, user["password_hash"]):
-            raise HTTPException(status_code=401, detail="Invalid credentials.")
+            raise HTTPException(status_code=401, detail="Invalid email/username or password.")
 
-        raw_token, expires_at = create_user_session(db, user["id"], user=user)
-        _set_auth_cookie(response, raw_token)
+        raw_token, expires_at = create_user_session(
+            db, user["id"], user=user, remember_me=payload.remember_me
+        )
+        _set_auth_cookie(response, raw_token, remember_me=payload.remember_me)
         return {
             "token": raw_token,
             "expires_at": expires_at,
+            "remember_me": payload.remember_me,
             "user": {
                 "id": user["id"],
                 "username": user["username"],
@@ -339,14 +363,15 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         if not _demo_login_enabled():
             raise HTTPException(status_code=404, detail="Demo login is disabled.")
 
-        from backend.auth import ensure_demo_recruiter
-
         user = ensure_demo_recruiter(db)
-        raw_token, expires_at = create_user_session(db, user["id"], user=user)
-        _set_auth_cookie(response, raw_token)
+        raw_token, expires_at = create_user_session(
+            db, user["id"], user=user, remember_me=True
+        )
+        _set_auth_cookie(response, raw_token, remember_me=True)
         return {
             "token": raw_token,
             "expires_at": expires_at,
+            "remember_me": True,
             "user": {
                 "id": user["id"],
                 "username": user["username"],
@@ -359,11 +384,11 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     @application.post("/api/auth/logout")
     def logout(
         response: Response,
-        token: str | None = Depends(extract_bearer_or_cookie_token),
+        candidates: list[tuple[str, str]] = Depends(extract_candidate_tokens),
         db: Database = Depends(get_db),
     ) -> dict:
-        if token:
-            db.revoke_token(hash_session_token(token))
+        for _source, tok in candidates:
+            db.revoke_token(hash_session_token(tok))
         response.delete_cookie(
             SESSION_COOKIE_NAME,
             path="/",
@@ -374,8 +399,23 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         return {"status": "logged_out"}
 
     @application.get("/api/auth/me")
-    def auth_me(user: dict = Depends(get_current_user)) -> dict:
-        return {"user": user}
+    def auth_me(
+        request: Request,
+        response: Response,
+        user: dict = Depends(get_current_user),
+        db: Database = Depends(get_db),
+    ) -> dict:
+        refreshed = maybe_refresh_session(request, db, user)
+        result: dict = {
+            "user": user,
+            "remember_me": bool(user.get("remember_me", True)),
+        }
+        if refreshed:
+            new_token, new_expires_at, remember_me = refreshed
+            _set_auth_cookie(response, new_token, remember_me=remember_me)
+            result["token"] = new_token
+            result["expires_at"] = new_expires_at
+        return result
 
     # ---- Resumes ----
 

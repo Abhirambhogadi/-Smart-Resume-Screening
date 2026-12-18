@@ -156,6 +156,23 @@ html, body {
   margin-bottom: 0.25rem;
 }
 
+.auth-form label.auth-remember {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 500;
+  color: var(--text);
+  margin: 0.2rem 0 0.35rem;
+  cursor: pointer;
+}
+
+.auth-form label.auth-remember input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .auth-hint {
   text-align: center;
   font-size: 0.78rem;

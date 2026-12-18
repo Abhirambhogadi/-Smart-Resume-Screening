@@ -13,6 +13,7 @@ data/.jwt_secret
 *.jwt_secret
 .env
 .env.*
+!.env.example
 .vercel
 frontend/node_modules/
 uvicorn-*.log
