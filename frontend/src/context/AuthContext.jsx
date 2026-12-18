@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, registerUnauthorizedHandler, setStoredToken } from "../api/client";
 
 const AuthContext = createContext(null);
@@ -6,19 +6,27 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const sessionEpochRef = useRef(0);
 
   useEffect(() => {
     registerUnauthorizedHandler(() => {
+      sessionEpochRef.current += 1;
       setUser(null);
     });
     let cancelled = false;
+    const bootEpoch = sessionEpochRef.current;
     api
       .me()
       .then((res) => {
-        if (!cancelled) setUser(res.user);
+        if (!cancelled && sessionEpochRef.current === bootEpoch) {
+          setUser(res.user);
+        }
       })
       .catch(() => {
-        if (!cancelled) setUser(null);
+        if (!cancelled && sessionEpochRef.current === bootEpoch) {
+          setStoredToken(null);
+          setUser(null);
+        }
       })
       .finally(() => {
         if (!cancelled) setAuthLoading(false);
@@ -29,6 +37,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (emailOrUsername, password) => {
+    sessionEpochRef.current += 1;
     const res = await api.login({
       email_or_username: emailOrUsername,
       password,
@@ -39,6 +48,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const register = useCallback(async ({ fullName, username, email, password }) => {
+    sessionEpochRef.current += 1;
     const res = await api.register({
       full_name: fullName,
       username,
@@ -51,6 +61,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const demoLogin = useCallback(async () => {
+    sessionEpochRef.current += 1;
     const res = await api.demoLogin();
     setStoredToken(res.token);
     setUser(res.user);
@@ -58,6 +69,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    sessionEpochRef.current += 1;
     try {
       await api.logout();
     } finally {

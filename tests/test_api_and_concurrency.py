@@ -284,3 +284,66 @@ def test_vercel_configuration_and_serverless_env(monkeypatch, tmp_path: Path) ->
         monkeypatch.delenv("VERCEL_ENV", raising=False)
         monkeypatch.delenv("VERCEL_URL", raising=False)
         importlib.reload(src_config)
+
+
+def test_jwt_stateless_cross_instance_auth_and_expiration(monkeypatch, tmp_path: Path) -> None:
+    """Verify signed HS256 JWTs authenticate cleanly across separate serverless instances."""
+    from backend.auth import create_access_token, decode_access_token
+
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("VERCEL_URL", "smart-resume.vercel.app")
+    monkeypatch.setenv("VERCEL_PROJECT_ID", "prj_test_vercel")
+    monkeypatch.setenv("SRSS_ENABLE_DEMO_LOGIN", "1")
+
+    app_a = create_app(db_path=tmp_path / "instance_a.db")
+    app_b = create_app(db_path=tmp_path / "instance_b.db")
+
+    with TestClient(app_a) as client_a, TestClient(app_b) as client_b:
+        # 1. Demo recruiter login on Instance A must authenticate on Instance B without shared /tmp DB
+        demo = client_a.post("/api/auth/demo")
+        assert demo.status_code == 200
+        demo_token = demo.json()["token"]
+        assert len(demo_token.split(".")) == 3
+        claims = decode_access_token(demo_token)
+        assert claims is not None
+        assert claims["email"] == "recruiter@smartscreen.ai"
+
+        headers = {"Authorization": f"Bearer {demo_token}"}
+        for endpoint in (
+            "/api/auth/me",
+            "/api/resumes?reveal_pii=false",
+            "/api/jd",
+            "/api/jd/templates",
+            "/api/screening/latest",
+            "/api/dashboard",
+        ):
+            resp = client_b.get(endpoint, headers=headers)
+            assert resp.status_code == 200, f"{endpoint} failed on secondary instance: {resp.text}"
+
+        # 2. Newly registered account on Instance A must also authenticate on Instance B
+        reg = client_a.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Serverless Tester",
+                "username": "serverless_user",
+                "email": "serverless_user@example.com",
+                "password": "StrongPassword123!",
+            },
+        )
+        assert reg.status_code == 200
+        reg_token = reg.json()["token"]
+        me_b = client_b.get("/api/auth/me", headers={"Authorization": f"Bearer {reg_token}"})
+        assert me_b.status_code == 200
+        assert me_b.json()["user"]["email"] == "serverless_user@example.com"
+
+        # 3. Tampered or expired JWTs must be rejected with 401
+        tampered = f"{reg_token[:-4]}xxxx"
+        assert client_b.get("/api/auth/me", headers={"Authorization": f"Bearer {tampered}"}).status_code == 401
+
+        expired_token, _ = create_access_token(reg.json()["user"], ttl_hours=-1)
+        assert client_b.get("/api/auth/me", headers={"Authorization": f"Bearer {expired_token}"}).status_code == 401
+
+        # 4. Logout revokes the token cleanly
+        assert client_a.post("/api/auth/logout", headers=headers).status_code == 200
+        assert client_a.get("/api/auth/me", headers=headers).status_code == 401

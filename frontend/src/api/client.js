@@ -1,17 +1,25 @@
 import axios from "axios";
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "")
+  .replace(/\/+$/, "")
+  .replace(/\/api$/, "");
 const TOKEN_KEY = "srss_token";
+const PUBLIC_AUTH_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/auth/demo",
+  "/api/health",
+]);
 
 export function getStoredToken() {
-  return sessionStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(TOKEN_KEY);
 }
 
 export function setStoredToken(token) {
   if (token) {
-    sessionStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(TOKEN_KEY, token);
   } else {
-    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
   }
 }
 
@@ -23,7 +31,8 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use((config) => {
   const token = getStoredToken();
-  if (token && !config.headers.Authorization) {
+  const reqPath = (config.url || "").split("?")[0];
+  if (token && !PUBLIC_AUTH_PATHS.has(reqPath) && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -39,7 +48,17 @@ apiClient.interceptors.response.use(
   (error) => {
     const status = error?.response?.status;
     const reqUrl = error?.config?.url || "";
-    if (status === 401 && !reqUrl.includes("/api/auth/") && unauthorizedHandler) {
+    const reqAuth = error?.config?.headers?.Authorization || "";
+    const currentToken = getStoredToken();
+    const sentSameToken =
+      !currentToken || !reqAuth || reqAuth === `Bearer ${currentToken}`;
+
+    if (
+      status === 401 &&
+      !reqUrl.includes("/api/auth/") &&
+      sentSameToken &&
+      unauthorizedHandler
+    ) {
       setStoredToken(null);
       unauthorizedHandler();
     }

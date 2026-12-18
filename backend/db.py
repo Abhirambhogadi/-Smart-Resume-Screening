@@ -111,6 +111,12 @@ class Database:
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
                 );
+
+                CREATE TABLE IF NOT EXISTS revoked_tokens (
+                    token_hash TEXT PRIMARY KEY,
+                    expires_at TEXT NOT NULL,
+                    revoked_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -175,6 +181,25 @@ class Database:
     def delete_session(self, token_hash: str) -> None:
         with self.connect() as conn:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+    def revoke_token(self, token_hash: str, expires_at: str = "") -> None:
+        now = _utc_now_iso()
+        with self.connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO revoked_tokens (token_hash, expires_at, revoked_at)
+                VALUES (?, ?, ?)
+                """,
+                (token_hash, expires_at or now, now),
+            )
+
+    def is_token_revoked(self, token_hash: str) -> bool:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM revoked_tokens WHERE token_hash = ?", (token_hash,)
+            ).fetchone()
+            return row is not None
 
     # ---- Per-user Resume Workspace ----
 

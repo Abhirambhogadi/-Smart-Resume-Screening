@@ -1,9 +1,10 @@
 import React, { useState } from "react";
 import { Navigate } from "react-router-dom";
+import { getStoredToken } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
 export default function AuthPage() {
-  const { user, login, register, demoLogin } = useAuth();
+  const { user, authLoading, login, register } = useAuth();
   const [mode, setMode] = useState("login");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -15,6 +16,15 @@ export default function AuthPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
+
+  if (authLoading && getStoredToken()) {
+    return (
+      <div className="center-loader">
+        <div className="spinner" />
+        <p>Checking session...</p>
+      </div>
+    );
+  }
 
   if (user) {
     return <Navigate to="/" replace />;
@@ -37,17 +47,6 @@ export default function AuthPage() {
     }
   };
 
-  const handleDemo = async () => {
-    setError("");
-    setSubmitting(true);
-    try {
-      await demoLogin();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleRegister = async (e) => {
     e.preventDefault();
@@ -120,7 +119,7 @@ export default function AuthPage() {
               id="login-ident"
               type="text"
               autoComplete="username"
-              placeholder="recruiter@smartscreen.ai"
+              placeholder="Email or username"
               value={loginIdent}
               onChange={(e) => setLoginIdent(e.target.value)}
               required
@@ -144,18 +143,6 @@ export default function AuthPage() {
             >
               {submitting ? "Signing In..." : "Sign In"}
             </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-full"
-              disabled={submitting}
-              onClick={handleDemo}
-            >
-              One-Click Demo Recruiter Sign In
-            </button>
-            <p className="auth-hint">
-              Demo credentials: <code>recruiter@smartscreen.ai</code> /{" "}
-              <code>Recruiter@2026</code>
-            </p>
           </form>
         ) : (
           <form className="auth-form" onSubmit={handleRegister}>

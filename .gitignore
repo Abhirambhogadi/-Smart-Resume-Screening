@@ -9,9 +9,13 @@ uploads/*.txt
 outputs/*.json
 outputs/*.csv
 data/app_state.db*
+data/.jwt_secret
+*.jwt_secret
 .env
 .env.*
 .vercel
 frontend/node_modules/
 uvicorn-*.log
 .DS_Store
+
+.env

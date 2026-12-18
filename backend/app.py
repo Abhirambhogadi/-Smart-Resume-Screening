@@ -17,8 +17,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.auth import (
-    DEMO_EMAIL,
-    DEMO_PASSWORD,
     SESSION_COOKIE_NAME,
     create_user_session,
     ensure_demo_recruiter,
@@ -299,7 +297,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             full_name=payload.full_name,
             password_hash=hash_password(payload.password),
         )
-        raw_token, expires_at = create_user_session(db, user["id"])
+        raw_token, expires_at = create_user_session(db, user["id"], user=user)
         _set_auth_cookie(response, raw_token)
         return {
             "token": raw_token,
@@ -320,7 +318,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         if not user or not verify_password(payload.password, user["password_hash"]):
             raise HTTPException(status_code=401, detail="Invalid credentials.")
 
-        raw_token, expires_at = create_user_session(db, user["id"])
+        raw_token, expires_at = create_user_session(db, user["id"], user=user)
         _set_auth_cookie(response, raw_token)
         return {
             "token": raw_token,
@@ -336,13 +334,19 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
 
     @application.post("/api/auth/demo")
     def demo_login(response: Response, db: Database = Depends(get_db)) -> dict:
+        from backend.auth import _demo_login_enabled
+
+        if not _demo_login_enabled():
+            raise HTTPException(status_code=404, detail="Demo login is disabled.")
+
+        from backend.auth import ensure_demo_recruiter
+
         user = ensure_demo_recruiter(db)
-        raw_token, expires_at = create_user_session(db, user["id"])
+        raw_token, expires_at = create_user_session(db, user["id"], user=user)
         _set_auth_cookie(response, raw_token)
         return {
             "token": raw_token,
             "expires_at": expires_at,
-            "demo_credentials": {"email": DEMO_EMAIL, "password": DEMO_PASSWORD},
             "user": {
                 "id": user["id"],
                 "username": user["username"],
@@ -359,8 +363,14 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         db: Database = Depends(get_db),
     ) -> dict:
         if token:
-            db.delete_session(hash_session_token(token))
-        response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+            db.revoke_token(hash_session_token(token))
+        response.delete_cookie(
+            SESSION_COOKIE_NAME,
+            path="/",
+            httponly=True,
+            samesite="lax",
+            secure=_is_https_env(),
+        )
         return {"status": "logged_out"}
 
     @application.get("/api/auth/me")

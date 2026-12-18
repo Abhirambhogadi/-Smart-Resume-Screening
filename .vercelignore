@@ -13,5 +13,7 @@
 /uploads/
 /outputs/
 /data/app_state.db*
+/data/.jwt_secret
+*.jwt_secret
 /.env
 /.env.*
