@@ -233,7 +233,11 @@ def test_vercel_configuration_and_serverless_env(monkeypatch, tmp_path: Path) ->
     pyproject_path = Path(__file__).resolve().parent.parent / "pyproject.toml"
     assert pyproject_path.exists()
     parsed_toml = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-    assert parsed_toml["tool"]["vercel"]["entrypoint"] == "main:app"
+    assert parsed_toml["project"]["requires-python"] == ">=3.12"
+    deps_joined = " ".join(parsed_toml["project"]["dependencies"]).lower()
+    for pkg in ("fastapi", "uvicorn", "python-multipart", "scikit-learn", "nltk", "numpy", "pandas", "matplotlib", "seaborn", "pdfplumber", "pypdf2", "python-docx"):
+        assert pkg in deps_joined
+    assert parsed_toml["tool"]["vercel"]["entrypoint"] == "backend.app:app"
     assert parsed_toml["tool"]["vercel"]["fastapi"]["static"]["cdn"] is False
     assert root_main.app is backend_app.app
 
