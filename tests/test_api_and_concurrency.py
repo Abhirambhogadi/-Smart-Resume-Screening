@@ -24,9 +24,17 @@ def test_health_frontend_and_security_headers(tmp_path: Path) -> None:
         assert "viewport" in index.text
         assert "Smart Resume Screening System" in index.text
 
-        css = client.get("/static/css/styles.css")
-        assert css.status_code == 200
-        assert "@media (max-width: 768px)" in css.text
+        # React Router SPA fallback routes should serve index.html
+        spa_route = client.get("/ranking")
+        assert spa_route.status_code == 200
+        assert '<div id="root"></div>' in spa_route.text
+
+        # Built Vite CSS/JS assets should be served under /assets/
+        dist_assets = list((Path(__file__).resolve().parent.parent / "frontend" / "dist" / "assets").glob("*"))
+        assert len(dist_assets) >= 2
+        for asset in dist_assets:
+            resp = client.get(f"/assets/{asset.name}")
+            assert resp.status_code == 200
 
 
 def test_auth_registration_login_logout_and_unauthorized_guard(tmp_path: Path) -> None:
@@ -138,6 +146,11 @@ def test_end_to_end_api_upload_screen_charts_export_and_review(tmp_path: Path) -
         assert csv_resp.status_code == 200
         assert "candidate_name" in csv_resp.text
 
+        dash_resp = client.get("/api/dashboard")
+        assert dash_resp.status_code == 200
+        assert dash_resp.json()["total_resumes"] >= 9
+        assert dash_resp.json()["has_screening"] is True
+
 
 def test_multi_user_concurrent_isolation(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "test_concurrent.db")
@@ -193,6 +206,21 @@ def test_multi_user_concurrent_isolation(tmp_path: Path) -> None:
         assert names_2 == ["Bob Beta"]
 
 
+def test_lazy_state_fallback_without_lifespan(tmp_path: Path) -> None:
+    """Ensure API endpoints work even when Uvicorn is started with --lifespan off."""
+    app = create_app(db_path=tmp_path / "no_lifespan.db")
+    # Use TestClient without entering context manager so lifespan startup is skipped
+    client = TestClient(app)
+    assert client.get("/api/health").status_code == 200
+    demo = client.post("/api/auth/demo")
+    assert demo.status_code == 200
+    hdr = {"Authorization": f"Bearer {demo.json()['token']}"}
+    assert client.post("/api/resumes/load-samples", headers=hdr).status_code == 200
+    scr = client.post("/api/screening/run", headers=hdr, json={"n_clusters": 3})
+    assert scr.status_code == 200
+    assert len(scr.json()["bundle"]["ranked_matches"]) >= 8
+
+
 def test_vercel_configuration_and_serverless_env(monkeypatch, tmp_path: Path) -> None:
     import importlib
     import tomllib
@@ -200,10 +228,14 @@ def test_vercel_configuration_and_serverless_env(monkeypatch, tmp_path: Path) ->
     import backend.app as backend_app
     import src.config as src_config
 
+    import main as root_main
+
     pyproject_path = Path(__file__).resolve().parent.parent / "pyproject.toml"
     assert pyproject_path.exists()
     parsed_toml = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-    assert parsed_toml["tool"]["vercel"]["entrypoint"] == "backend.app:app"
+    assert parsed_toml["tool"]["vercel"]["entrypoint"] == "main:app"
+    assert parsed_toml["tool"]["vercel"]["fastapi"]["static"]["cdn"] is False
+    assert root_main.app is backend_app.app
 
     monkeypatch.setenv("VERCEL", "1")
     monkeypatch.setenv("VERCEL_ENV", "production")
@@ -225,11 +257,24 @@ def test_vercel_configuration_and_serverless_env(monkeypatch, tmp_path: Path) ->
         # Verify FastAPI app boots and serves /, /api/health, /docs, /static under serverless env
         serverless_app = backend_app.create_app(db_path=tmp_path / "vercel_sim.db")
         with TestClient(serverless_app) as client:
-            assert client.get("/").status_code == 200
-            assert client.get("/api/health").status_code == 200
-            assert client.get("/docs").status_code == 200
-            assert client.get("/static/css/styles.css").status_code == 200
-            assert client.get("/static/js/app.js").status_code == 200
+            home = client.get("/")
+            assert home.status_code == 200
+            assert "Smart Resume Screening System" in home.text
+
+            health = client.get("/api/health")
+            assert health.status_code == 200
+            assert health.json()["status"] == "ok"
+
+            docs = client.get("/docs")
+            assert docs.status_code == 200
+
+            css = client.get("/static/css/styles.css")
+            assert css.status_code == 200
+            assert "text/css" in css.headers["content-type"]
+
+            js = client.get("/static/js/app.js")
+            assert js.status_code == 200
+            assert "javascript" in js.headers["content-type"]
     finally:
         monkeypatch.delenv("VERCEL", raising=False)
         monkeypatch.delenv("VERCEL_ENV", raising=False)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -26,6 +27,7 @@ from backend.auth import (
     get_db,
     hash_password,
     hash_session_token,
+    resolve_db,
     verify_password,
 )
 from backend.charts import (
@@ -46,8 +48,10 @@ from src.pipeline import ScreeningBundle, run_screening_pipeline
 from src.preprocessor import TextPreprocessor
 from src.storage import ensure_runtime_dirs, export_rankings_csv, save_uploaded_resume
 
-FRONTEND_DIR = BASE_DIR / "frontend"
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 STATIC_DIR = FRONTEND_DIR / "static"
+DIST_DIR = FRONTEND_DIR / "dist"
+DIST_ASSETS_DIR = DIST_DIR / "assets"
 
 
 # ---- Request Schemas ----
@@ -72,12 +76,12 @@ class JobDescriptionUpdate(BaseModel):
 
 
 class RunScreeningRequest(BaseModel):
-    n_clusters: int = Field(default=3, ge=2, le=6)
+    n_clusters: int = Field(default=3, ge=2, le=10)
     prefer_spacy: bool = Field(default=False)
 
 
 class ReclusterRequest(BaseModel):
-    n_clusters: int = Field(default=3, ge=2, le=6)
+    n_clusters: int = Field(default=3, ge=2, le=10)
 
 
 class EvaluateClassifierRequest(BaseModel):
@@ -173,6 +177,8 @@ def _resolve_allowed_origins() -> tuple[list[str], str | None]:
     origins = [
         "http://localhost:8000",
         "http://127.0.0.1:8000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
         "http://localhost:3000",
     ]
     for env_key in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL"):
@@ -194,17 +200,28 @@ def _set_auth_cookie(response: Response, token: str) -> None:
     )
 
 
+_CLF_INIT_LOCK = threading.Lock()
+
+
+def _resolve_classifier(application: FastAPI) -> ResumeCategoryClassifier:
+    clf = getattr(application.state, "classifier", None)
+    if clf is not None:
+        return clf
+    with _CLF_INIT_LOCK:
+        clf = getattr(application.state, "classifier", None)
+        if clf is None:
+            clf = ResumeCategoryClassifier()
+            clf.train_and_evaluate(cv_folds=5)
+            application.state.classifier = clf
+        return clf
+
+
 def create_app(db_path: Path | str | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         ensure_runtime_dirs()
-        database = Database(db_path) if db_path else Database()
-        ensure_demo_recruiter(database)
-        app.state.db = database
-        # Pre-train & cache the Logistic Regression classifier once for all concurrent users
-        clf = ResumeCategoryClassifier()
-        clf.train_and_evaluate(cv_folds=5)
-        app.state.classifier = clf
+        resolve_db(app)
+        _resolve_classifier(app)
         yield
 
     application = FastAPI(
@@ -213,6 +230,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         description="Cross-platform NLP & Machine Learning Recruitment API",
         lifespan=lifespan,
     )
+    application.state.db_path = db_path
 
     allowed_origins, allow_origin_regex = _resolve_allowed_origins()
 
@@ -243,14 +261,23 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     def health_check() -> dict:
         return {"status": "ok", "service": "smart-resume-screening-system", "version": "2.0.0"}
 
+    def _resolve_index_file() -> Path | None:
+        dist_index = DIST_DIR / "index.html"
+        if dist_index.exists():
+            return dist_index
+        dev_index = FRONTEND_DIR / "index.html"
+        return dev_index if dev_index.exists() else None
+
     @application.get("/")
     def serve_index():
-        index_file = FRONTEND_DIR / "index.html"
-        if not index_file.exists():
+        index_file = _resolve_index_file()
+        if not index_file:
             return JSONResponse({"detail": "Frontend assets not found"}, status_code=404)
         return FileResponse(index_file)
 
-    if STATIC_DIR.exists():
+    if DIST_ASSETS_DIR.is_dir():
+        application.mount("/assets", StaticFiles(directory=str(DIST_ASSETS_DIR)), name="assets")
+    if STATIC_DIR.is_dir():
         application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     # ---- Authentication ----
@@ -480,7 +507,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             n_clusters=payload.n_clusters,
             prefer_spacy=payload.prefer_spacy,
             existing_overrides=overrides,
-            classifier=request.app.state.classifier,
+            classifier=_resolve_classifier(request.app),
         )
         serialized = _serialize_bundle(bundle)
         db.save_screening_bundle(user["id"], serialized)
@@ -628,7 +655,65 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
 
         return Response(content=img, media_type="image/png")
 
+    @application.get("/api/dashboard")
+    def get_dashboard_summary(
+        user: dict = Depends(get_current_user),
+        db: Database = Depends(get_db),
+    ) -> dict:
+        resumes = db.list_resumes(user["id"])
+        jd = _load_default_jd_for_user(db, user["id"])
+        bundle = db.get_screening_bundle(user["id"])
+        ranked = bundle.get("ranked_matches", []) if bundle else []
+        avg_sim = (
+            round(sum(r["similarity_score_pct"] for r in ranked) / len(ranked), 2)
+            if ranked
+            else 0.0
+        )
+        shortlisted = sum(
+            1
+            for r in ranked
+            if r.get("human_review_status") == "Shortlisted (Human Verified)"
+            or (
+                r.get("human_review_status") == "Pending Review"
+                and r.get("combined_match_pct", 0) >= 55.0
+            )
+        )
+        return {
+            "total_resumes": len(resumes),
+            "candidates_analyzed": len(ranked),
+            "average_similarity_pct": avg_sim,
+            "shortlisted_count": shortlisted,
+            "top_candidate": ranked[0] if ranked else None,
+            "job_description": jd,
+            "has_screening": bool(bundle),
+        }
+
+    @application.get("/{full_path:path}")
+    def serve_react_spa_routes(full_path: str):
+        if full_path.startswith(("api", "assets", "static")) or full_path in (
+            "docs",
+            "docs/oauth2-redirect",
+            "redoc",
+            "openapi.json",
+        ):
+            raise HTTPException(status_code=404, detail="Not found")
+        index_file = _resolve_index_file()
+        if not index_file:
+            raise HTTPException(status_code=404, detail="Frontend assets not found")
+        return FileResponse(index_file)
+
     return application
 
 
 app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        app,
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "8000")),
+        log_level=os.environ.get("LOG_LEVEL", "info"),
+    )

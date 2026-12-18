@@ -12,4 +12,6 @@ data/app_state.db*
 .env
 .env.*
 .vercel
+frontend/node_modules/
+uvicorn-*.log
 .DS_Store

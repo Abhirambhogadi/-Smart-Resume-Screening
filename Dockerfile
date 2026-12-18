@@ -1,3 +1,12 @@
+# Stage 1: Build React + Vite production frontend
+FROM node:22-slim AS frontend-builder
+WORKDIR /frontend
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# Stage 2: Python + FastAPI + ML/NLP runtime
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -7,13 +16,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install minimal system deps if needed and copy requirements first for Docker layer caching
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt \
     && python -c "import nltk; [nltk.download(p, download_dir='/usr/local/share/nltk_data', quiet=True) for p in ('punkt','punkt_tab','stopwords','wordnet','omw-1.4')]"
 
 COPY . .
+COPY --from=frontend-builder /frontend/dist ./frontend/dist
 
 RUN mkdir -p uploads outputs data/app_state \
     && python scripts/generate_samples.py

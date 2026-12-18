@@ -1,2 +1,5 @@
 [tool.vercel]
-entrypoint = "backend.app:app"
+entrypoint = "main:app"
+
+[tool.vercel.fastapi.static]
+cdn = false

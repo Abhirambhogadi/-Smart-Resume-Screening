@@ -6,11 +6,14 @@ import hashlib
 import hmac
 import os
 import secrets
+import threading
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 
 from backend.db import Database
+
+_DB_INIT_LOCK = threading.Lock()
 
 SESSION_COOKIE_NAME = "srss_session"
 SESSION_TTL_HOURS = int(os.environ.get("SRSS_SESSION_TTL_HOURS", "24"))
@@ -78,8 +81,23 @@ def extract_bearer_or_cookie_token(
     return None
 
 
+def resolve_db(app) -> Database:
+    """Return initialized Database from app.state, lazily initializing if lifespan was skipped."""
+    db = getattr(app.state, "db", None)
+    if db is not None:
+        return db
+    with _DB_INIT_LOCK:
+        db = getattr(app.state, "db", None)
+        if db is None:
+            db_path = getattr(app.state, "db_path", None)
+            db = Database(db_path) if db_path else Database()
+            ensure_demo_recruiter(db)
+            app.state.db = db
+        return db
+
+
 def get_db(request: Request) -> Database:
-    return request.app.state.db
+    return resolve_db(request.app)
 
 
 def get_current_user(
@@ -91,7 +109,7 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required. Please sign in.",
         )
-    db: Database = request.app.state.db
+    db: Database = resolve_db(request.app)
     user = db.get_session_user(hash_session_token(token))
     if not user:
         raise HTTPException(
