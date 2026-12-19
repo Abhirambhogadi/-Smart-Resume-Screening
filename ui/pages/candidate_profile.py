@@ -87,11 +87,19 @@ def render_candidate_profile() -> None:
         st.write("**Projects:**")
         for proj in resume.projects or ["No projects section explicitly detected"]:
             st.caption(f"• {proj}")
+        st.write("**Certifications:**")
+        for cert in getattr(resume, "certifications", []) or ["No certifications explicitly detected"]:
+            st.caption(f"• {cert}")
         st.markdown("</div>", unsafe_allow_html=True)
 
     with col_right:
         st.markdown('<div class="panel-card">', unsafe_allow_html=True)
-        st.subheader("Skills & Screening Recommendation")
+        st.subheader("Skills, Eligibility & Screening Recommendation")
+        st.write(
+            f"**Eligibility:** `{getattr(match, 'eligibility_status', 'NEEDS MANUAL REVIEW')}` "
+            f"| **Job-Match:** `{getattr(match, 'job_match_score_pct', match.similarity_score_pct):.1f}/100` "
+            f"| **Resume Quality:** `{getattr(match, 'resume_quality_pct', 0):.0f}/100`"
+        )
         st.write("**Matched Required Skills:**")
         render_skill_pills(match.matched_skills, variant="matched", empty_text="None matched")
         st.write("**Missing Required Skills:**")

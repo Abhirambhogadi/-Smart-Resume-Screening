@@ -45,6 +45,13 @@ def run_screening_pipeline(
     existing_overrides: dict[str, dict] | None = None,
     classifier: ResumeCategoryClassifier | None = None,
     progress_callback: Callable[[int, str], None] | None = None,
+    preferred_skills: list[str] | None = None,
+    min_education: str = "",
+    required_certifications: list[str] | None = None,
+    company_name: str = "",
+    job_location: str = "",
+    employment_type: str = "Full-time",
+    salary_range: str = "",
 ) -> ScreeningBundle:
     """
     Execute the layered report architecture:
@@ -52,7 +59,7 @@ def run_screening_pipeline(
       2. Preprocessing Layer: Cleaning, tokenization, stopword removal, lemmatization
       3. Feature Layer: TF-IDF vectorization and skill extraction
       4. Model Layer: Cosine similarity, Logistic Regression classification, K-Means clustering
-      5. Output Layer: Ranked candidates and skill-gap analysis
+      5. Output Layer: Ranked candidates, eligibility checks, quality scores, and skill-gap analysis
     """
     if not resumes:
         raise ValueError("Please upload or load at least one resume before running screening.")
@@ -71,6 +78,13 @@ def run_screening_pipeline(
         custom_required_skills=custom_required_skills,
         min_experience_override=min_experience_override,
         preprocessor=preprocessor,
+        company_name=company_name,
+        preferred_skills=preferred_skills,
+        min_education=min_education,
+        required_certifications=required_certifications,
+        job_location=job_location,
+        employment_type=employment_type,
+        salary_range=salary_range,
     )
 
     _notify(40, "Running NLP text preprocessing on resumes and job description...")

@@ -130,6 +130,24 @@ export const api = {
   getJd: () => apiClient.get("/api/jd").then((r) => r.data),
   updateJd: (payload) => apiClient.put("/api/jd", payload).then((r) => r.data),
 
+  listJobs: () => apiClient.get("/api/jobs").then((r) => r.data),
+  createJob: (payload) => apiClient.post("/api/jobs", payload).then((r) => r.data),
+  updateJob: (jobId, payload) =>
+    apiClient.put(`/api/jobs/${jobId}`, payload).then((r) => r.data),
+  selectJob: (jobId) => apiClient.post(`/api/jobs/${jobId}/select`).then((r) => r.data),
+  deleteJob: (jobId) => apiClient.delete(`/api/jobs/${jobId}`).then((r) => r.data),
+
+  scoreResumes: (payload = {}) =>
+    apiClient.post("/api/score", payload).then((r) => r.data),
+  checkEligibility: (payload = {}) =>
+    apiClient.post("/api/eligibility/check", payload).then((r) => r.data),
+  getJobRecommendations: (payload = {}) =>
+    apiClient.post("/api/recommendations", payload).then((r) => r.data),
+  getReport: () => apiClient.get("/api/reports").then((r) => r.data),
+  getSettings: () => apiClient.get("/api/settings").then((r) => r.data),
+  updateSettings: (payload) =>
+    apiClient.put("/api/settings", payload).then((r) => r.data),
+
   runScreening: (payload) => apiClient.post("/api/screening/run", payload).then((r) => r.data),
   getLatestScreening: () => apiClient.get("/api/screening/latest").then((r) => r.data),
   recluster: (nClusters) =>

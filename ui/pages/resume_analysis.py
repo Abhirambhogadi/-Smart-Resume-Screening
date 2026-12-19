@@ -45,6 +45,9 @@ def render_resume_analysis() -> None:
         st.write("**Projects:**")
         for proj in resume.projects or ["No separate project section detected"]:
             st.caption(f"• {proj}")
+        st.write("**Certifications:**")
+        for cert in getattr(resume, "certifications", []) or ["No certifications explicitly detected"]:
+            st.caption(f"• {cert}")
         if resume.parse_warnings:
             for warn in resume.parse_warnings:
                 st.warning(warn)

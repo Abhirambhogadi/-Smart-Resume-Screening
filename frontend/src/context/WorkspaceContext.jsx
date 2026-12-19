@@ -15,10 +15,18 @@ export function WorkspaceProvider({ children }) {
   const { user } = useAuth();
   const [resumes, setResumes] = useState([]);
   const [jd, setJd] = useState(null);
+  const [jobs, setJobs] = useState([]);
+  const [activeJobId, setActiveJobId] = useState(null);
   const [templates, setTemplates] = useState([]);
   const [bundle, setBundle] = useState(null);
   const [maskPii, setMaskPii] = useState(true);
   const [preferSpacy, setPreferSpacy] = useState(false);
+  const [preferences, setPreferences] = useState({
+    mask_pii: true,
+    prefer_spacy: false,
+    default_clusters: 3,
+    cv_folds: 5,
+  });
   const [selectedResumeId, setSelectedResumeId] = useState(null);
   const [selectedCandidateId, setSelectedCandidateId] = useState(null);
   const [chartVersion, setChartVersion] = useState(Date.now());
@@ -42,18 +50,30 @@ export function WorkspaceProvider({ children }) {
       const reveal = overrideRevealPii !== undefined ? overrideRevealPii : !maskPii;
       setLoadingWorkspace(true);
       try {
-        const [resData, jdData, tplData, scrData] = await Promise.all([
+        const [resData, jdData, jobsData, tplData, scrData, settingsData] = await Promise.all([
           api.listResumes(reveal),
           api.getJd(),
+          api.listJobs(),
           api.listJdTemplates(),
           api.getLatestScreening(),
+          api.getSettings().catch(() => null),
         ]);
         const nextResumes = resData.resumes || [];
         const nextBundle = scrData.bundle || null;
         setResumes(nextResumes);
         setJd(jdData.jd || null);
+        setJobs(jobsData.jobs || []);
+        setActiveJobId(jobsData.active_job_id || null);
         setTemplates(tplData.templates || []);
         setBundle(nextBundle);
+
+        if (settingsData?.preferences) {
+          setPreferences(settingsData.preferences);
+          if (overrideRevealPii === undefined) {
+            setMaskPii(settingsData.preferences.mask_pii ?? true);
+          }
+          setPreferSpacy(settingsData.preferences.prefer_spacy ?? false);
+        }
 
         if (nextResumes.length) {
           setSelectedResumeId((prev) =>
@@ -88,6 +108,8 @@ export function WorkspaceProvider({ children }) {
     } else {
       setResumes([]);
       setJd(null);
+      setJobs([]);
+      setActiveJobId(null);
       setTemplates([]);
       setBundle(null);
       setSelectedResumeId(null);
@@ -96,21 +118,22 @@ export function WorkspaceProvider({ children }) {
   }, [user, refreshWorkspace]);
 
   const runScreening = useCallback(
-    async (nClusters = 3) => {
+    async (nClusters) => {
+      const targetK = nClusters ?? preferences.default_clusters ?? 3;
       setProgress({
         visible: true,
         pct: 30,
-        label: "Running NLP preprocessing & TF-IDF extraction...",
+        label: "Running NLP preprocessing, TF-IDF extraction, scoring & eligibility checks...",
       });
       try {
         const res = await api.runScreening({
-          n_clusters: nClusters,
+          n_clusters: targetK,
           prefer_spacy: preferSpacy,
         });
         setProgress({
           visible: true,
           pct: 90,
-          label: "Updating rankings, classification, and clusters...",
+          label: "Updating rankings, eligibility, classification, and clusters...",
         });
         setBundle(res.bundle);
         if (res.bundle?.ranked_matches?.length) {
@@ -126,7 +149,7 @@ export function WorkspaceProvider({ children }) {
         setProgress({ visible: false, pct: 0, label: "" });
       }
     },
-    [preferSpacy, showToast]
+    [preferSpacy, preferences.default_clusters, showToast]
   );
 
   const loadSamplesAndScreen = useCallback(async () => {
@@ -138,16 +161,60 @@ export function WorkspaceProvider({ children }) {
     try {
       await api.loadSampleResumes();
       await refreshWorkspace();
-      await runScreening(3);
+      await runScreening(preferences.default_clusters ?? 3);
     } catch (err) {
       setProgress({ visible: false, pct: 0, label: "" });
       showToast(err.message, true);
     }
-  }, [refreshWorkspace, runScreening, showToast]);
+  }, [refreshWorkspace, runScreening, preferences.default_clusters, showToast]);
+
+  const quickReviewCandidate = useCallback(
+    async (resumeId, status, notes = "") => {
+      try {
+        const updated = await api.updateCandidateReview(resumeId, { status, notes });
+        setBundle((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            ranked_matches: prev.ranked_matches.map((item) =>
+              item.resume_id === resumeId
+                ? {
+                    ...item,
+                    human_review_status: updated.status,
+                    reviewer_notes: updated.notes !== undefined ? updated.notes : item.reviewer_notes,
+                  }
+                : item
+            ),
+          };
+        });
+        showToast(`Updated candidate status to "${updated.status}".`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    },
+    [showToast]
+  );
+
+  const updatePreferences = useCallback(
+    async (updates) => {
+      const res = await api.updateSettings(updates);
+      setPreferences(res.preferences);
+      if (updates.mask_pii !== undefined) {
+        setMaskPii(res.preferences.mask_pii);
+        await refreshWorkspace(!res.preferences.mask_pii);
+      }
+      if (updates.prefer_spacy !== undefined) {
+        setPreferSpacy(res.preferences.prefer_spacy);
+      }
+      return res.preferences;
+    },
+    [refreshWorkspace]
+  );
 
   const toggleMaskPii = useCallback(
     async (nextMask) => {
       setMaskPii(nextMask);
+      await api.updateSettings({ mask_pii: nextMask }).catch(() => null);
       await refreshWorkspace(!nextMask);
     },
     [refreshWorkspace]
@@ -160,6 +227,10 @@ export function WorkspaceProvider({ children }) {
         setResumes,
         jd,
         setJd,
+        jobs,
+        setJobs,
+        activeJobId,
+        setActiveJobId,
         templates,
         bundle,
         setBundle,
@@ -167,6 +238,8 @@ export function WorkspaceProvider({ children }) {
         toggleMaskPii,
         preferSpacy,
         setPreferSpacy,
+        preferences,
+        updatePreferences,
         selectedResumeId,
         setSelectedResumeId,
         selectedCandidateId,
@@ -181,6 +254,7 @@ export function WorkspaceProvider({ children }) {
         refreshWorkspace,
         runScreening,
         loadSamplesAndScreen,
+        quickReviewCandidate,
       }}
     >
       {children}

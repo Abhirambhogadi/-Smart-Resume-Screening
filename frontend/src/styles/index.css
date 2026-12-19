@@ -504,6 +504,10 @@ input:focus, select:focus, textarea:focus {
   margin-bottom: 1rem;
 }
 
+.kpi-grid-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .kpi-grid-4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -705,6 +709,81 @@ tr:last-child td {
   color: var(--navy);
 }
 
+.badge {
+  display: inline-block;
+  padding: 0.24rem 0.62rem;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.badge-eligible {
+  background: var(--success-bg);
+  color: var(--success-fg);
+  border: 1px solid #BBF7D0;
+}
+
+.badge-not-eligible {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+  border: 1px solid #FECACA;
+}
+
+.badge-review {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  border: 1px solid #FDE68A;
+}
+
+.badge-neutral {
+  background: #F1F5F9;
+  color: var(--navy-dark);
+  border: 1px solid #CBD5E1;
+}
+
+.btn-success-outline {
+  background-color: var(--surface);
+  color: var(--success-fg);
+  border-color: #86EFAC;
+}
+
+.btn-success-outline:hover {
+  background-color: var(--success-bg);
+}
+
+.score-bar-track {
+  width: 100%;
+  height: 8px;
+  background: #E2E8F0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 0.25rem;
+}
+
+.score-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1E3A5F, #2563EB);
+}
+
+.score-bar-fill.quality {
+  background: linear-gradient(90deg, #0D9488, #15803D);
+}
+
+.job-card-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.75rem;
+  background: #FAFBFD;
+}
+
+.job-card-item.active-job {
+  border-color: var(--accent);
+  background: #F0F7FF;
+}
+
 .chip-filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -878,6 +957,7 @@ tr:last-child td {
 /* ---- Tablet Breakpoint (<= 1024px) ---- */
 @media (max-width: 1024px) {
   .kpi-grid,
+  .kpi-grid-6,
   .kpi-grid-4 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -935,6 +1015,7 @@ tr:last-child td {
   }
 
   .kpi-grid,
+  .kpi-grid-6,
   .kpi-grid-4,
   .kpi-grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -952,6 +1033,7 @@ tr:last-child td {
 
 @media (max-width: 440px) {
   .kpi-grid,
+  .kpi-grid-6,
   .kpi-grid-4,
   .kpi-grid-3 {
     grid-template-columns: 1fr;

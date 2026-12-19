@@ -2,15 +2,25 @@ import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import AuthChartImage from "../components/AuthChartImage";
+import EligibilityBadge from "../components/EligibilityBadge";
 import FairnessBanner from "../components/FairnessBanner";
 import PageBanner from "../components/PageBanner";
 import { HUMAN_REVIEW_STATUSES, useWorkspace } from "../context/WorkspaceContext";
 
+const ELIGIBILITY_OPTIONS = ["ELIGIBLE", "NEEDS MANUAL REVIEW", "NOT ELIGIBLE"];
+
 export default function CandidateRankingPage() {
   const navigate = useNavigate();
-  const { bundle, maskPii, chartVersion, setSelectedCandidateId, showToast } =
-    useWorkspace();
-  const [minSim, setMinSim] = useState(0);
+  const {
+    bundle,
+    maskPii,
+    chartVersion,
+    setSelectedCandidateId,
+    quickReviewCandidate,
+    showToast,
+  } = useWorkspace();
+  const [minScore, setMinScore] = useState(0);
+  const [selectedEligibilities, setSelectedEligibilities] = useState([]);
   const [selectedStatuses, setSelectedStatuses] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [downloading, setDownloading] = useState(false);
@@ -20,7 +30,14 @@ export default function CandidateRankingPage() {
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return ranked.filter((r) => {
-      if (r.similarity_score_pct < minSim) return false;
+      const scoreVal = r.job_match_score_pct ?? r.similarity_score_pct;
+      if (scoreVal < minScore && r.similarity_score_pct < minScore) return false;
+      if (
+        selectedEligibilities.length > 0 &&
+        !selectedEligibilities.includes(r.eligibility_status)
+      ) {
+        return false;
+      }
       if (
         selectedStatuses.length > 0 &&
         !selectedStatuses.includes(r.human_review_status)
@@ -36,28 +53,26 @@ export default function CandidateRankingPage() {
       }
       return true;
     });
-  }, [ranked, minSim, selectedStatuses, searchTerm]);
+  }, [ranked, minScore, selectedEligibilities, selectedStatuses, searchTerm]);
 
   if (!bundle) {
     return (
       <>
         <PageBanner
-          title="Candidate Ranking & Cosine Similarity"
-          subtitle="Candidates ranked in descending order based on TF-IDF cosine similarity against the active job description."
+          title="Candidate Ranking & Shortlisting"
+          subtitle="Rank multiple resumes against the selected job, filter by eligibility & score, and record Shortlist / Reject / Review decisions."
         />
         <div className="card">
           <p className="muted-caption">
-            Run the screening pipeline first to compute dynamic candidate rankings.
+            Run the screening pipeline first to compute dynamic candidate rankings and eligibility results.
           </p>
         </div>
       </>
     );
   }
 
-  const toggleStatus = (status) => {
-    setSelectedStatuses((prev) =>
-      prev.includes(status) ? prev.filter((s) => s !== status) : [...prev, status]
-    );
+  const toggleItem = (list, setter, value) => {
+    setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   };
 
   const handleDownloadCsv = async () => {
@@ -74,8 +89,8 @@ export default function CandidateRankingPage() {
   return (
     <>
       <PageBanner
-        title="Candidate Ranking & Cosine Similarity"
-        subtitle="Candidates ranked in descending order based on TF-IDF cosine similarity against the active job description."
+        title="Candidate Ranking & Shortlisting"
+        subtitle="Candidates ranked descending by matching score with eligibility badges and instant Shortlist, Review, and Reject actions."
       />
       <FairnessBanner />
 
@@ -83,7 +98,7 @@ export default function CandidateRankingPage() {
         <div className="form-grid">
           <div>
             <label className="field-label" htmlFor="min-sim-slider">
-              Filter by Minimum Similarity Score (%): <strong>{minSim}%</strong>
+              Filter by Minimum Score (%): <strong>{minScore}%</strong>
             </label>
             <input
               id="min-sim-slider"
@@ -91,8 +106,8 @@ export default function CandidateRankingPage() {
               min="0"
               max="100"
               step="1"
-              value={minSim}
-              onChange={(e) => setMinSim(Number(e.target.value))}
+              value={minScore}
+              onChange={(e) => setMinScore(Number(e.target.value))}
             />
           </div>
           <div>
@@ -110,7 +125,37 @@ export default function CandidateRankingPage() {
         </div>
 
         <div style={{ marginTop: "0.75rem" }}>
-          <span className="field-label">Filter by Human Review Status:</span>
+          <span className="field-label">Filter by Job Eligibility:</span>
+          <div className="chip-filter-row">
+            {ELIGIBILITY_OPTIONS.map((el) => {
+              const active = selectedEligibilities.includes(el);
+              return (
+                <button
+                  key={el}
+                  type="button"
+                  className={`filter-chip ${active ? "active" : ""}`}
+                  onClick={() =>
+                    toggleItem(selectedEligibilities, setSelectedEligibilities, el)
+                  }
+                >
+                  {el}
+                </button>
+              );
+            })}
+            {selectedEligibilities.length > 0 ? (
+              <button
+                type="button"
+                className="filter-chip"
+                onClick={() => setSelectedEligibilities([])}
+              >
+                Reset Eligibility
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div style={{ marginTop: "0.75rem" }}>
+          <span className="field-label">Filter by Recruiter Decision:</span>
           <div className="chip-filter-row">
             {HUMAN_REVIEW_STATUSES.map((st) => {
               const active = selectedStatuses.includes(st);
@@ -119,7 +164,7 @@ export default function CandidateRankingPage() {
                   key={st}
                   type="button"
                   className={`filter-chip ${active ? "active" : ""}`}
-                  onClick={() => toggleStatus(st)}
+                  onClick={() => toggleItem(selectedStatuses, setSelectedStatuses, st)}
                 >
                   {st}
                 </button>
@@ -140,7 +185,7 @@ export default function CandidateRankingPage() {
 
       <div className="card">
         <div className="card-header-row">
-          <h3>Resume Matching Results ({filtered.length})</h3>
+          <h3>Resume Matching &amp; Shortlisting ({filtered.length})</h3>
           <button
             type="button"
             className="btn btn-outline"
@@ -158,11 +203,11 @@ export default function CandidateRankingPage() {
                 <tr>
                   <th>Rank</th>
                   <th>Candidate</th>
-                  <th>Skills Match</th>
-                  <th>Similarity Score</th>
-                  <th>Skill Match %</th>
-                  <th>Status</th>
-                  <th>Action</th>
+                  <th>Resume Score</th>
+                  <th>Eligibility</th>
+                  <th>Matched Skills</th>
+                  <th>Decision Status</th>
+                  <th>Recruiter Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -173,10 +218,7 @@ export default function CandidateRankingPage() {
                         ? ` (+${r.matched_skills.length - 5} more)`
                         : "")
                     : "No direct skill matches";
-                  const statusLabel =
-                    r.human_review_status !== "Pending Review"
-                      ? r.human_review_status
-                      : `Review (${r.ai_advisory_label})`;
+                  const matchScore = r.job_match_score_pct ?? r.similarity_score_pct;
                   return (
                     <tr key={r.resume_id}>
                       <td>
@@ -184,24 +226,58 @@ export default function CandidateRankingPage() {
                       </td>
                       <td>
                         <strong>{r.candidate_name}</strong>
+                        <div className="muted-caption">
+                          Sim: {r.similarity_score_pct.toFixed(1)}%
+                        </div>
+                      </td>
+                      <td>
+                        <strong>{matchScore.toFixed(1)}%</strong>
+                      </td>
+                      <td>
+                        <EligibilityBadge status={r.eligibility_status} />
                       </td>
                       <td>{skillsSummary}</td>
+                      <td>{r.human_review_status}</td>
                       <td>
-                        <strong>{r.similarity_score_pct.toFixed(2)}%</strong>
-                      </td>
-                      <td>{r.skill_match_pct.toFixed(1)}%</td>
-                      <td>{statusLabel}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline"
-                          onClick={() => {
-                            setSelectedCandidateId(r.resume_id);
-                            navigate("/profile");
-                          }}
-                        >
-                          Open Profile
-                        </button>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-success-outline"
+                            onClick={() =>
+                              quickReviewCandidate(r.resume_id, "Shortlisted (Human Verified)")
+                            }
+                          >
+                            Shortlist
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline"
+                            onClick={() =>
+                              quickReviewCandidate(r.resume_id, "Hold / Further Interview")
+                            }
+                          >
+                            Review
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger-outline"
+                            onClick={() =>
+                              quickReviewCandidate(r.resume_id, "Not Selected (Human Reviewed)")
+                            }
+                          >
+                            Reject
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline"
+                            onClick={() => {
+                              setSelectedCandidateId(r.resume_id);
+                              navigate("/profile");
+                            }}
+                          >
+                            Profile
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

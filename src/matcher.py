@@ -9,6 +9,12 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 from src.jd_manager import JobDescription
 from src.parser import ParsedResume
+from src.recruitment import (
+    build_skill_gap_detail,
+    check_candidate_eligibility,
+    compute_job_match_breakdown,
+    evaluate_resume_quality,
+)
 
 
 @dataclass
@@ -34,6 +40,17 @@ class CandidateMatchResult:
     human_review_status: str = "Pending Review"
     reviewer_notes: str = ""
     top_tfidf_terms: list[tuple[str, float]] = field(default_factory=list)
+    job_match_score_pct: float = 0.0
+    resume_quality_pct: float = 0.0
+    quality_grade: str = ""
+    eligibility_status: str = "NEEDS MANUAL REVIEW"
+    eligibility_reasons: list[str] = field(default_factory=list)
+    eligibility_checks: list[dict[str, str]] = field(default_factory=list)
+    missing_preferred_skills: list[str] = field(default_factory=list)
+    matched_preferred_skills: list[str] = field(default_factory=list)
+    skill_gap_suggestions: list[str] = field(default_factory=list)
+    score_breakdown: dict = field(default_factory=dict)
+    quality_breakdown: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -116,6 +133,11 @@ def rank_candidates(
         combined_pct = round(0.65 * sim_pct + 0.35 * skill_pct, 2)
         override = overrides.get(resume.resume_id, {})
 
+        match_breakdown = compute_job_match_breakdown(resume, jd, sim_pct, skill_pct)
+        quality_eval = evaluate_resume_quality(resume)
+        eligibility_eval = check_candidate_eligibility(resume, jd)
+        gap_detail = build_skill_gap_detail(resume, jd)
+
         unsorted_results.append(
             CandidateMatchResult(
                 rank=0,
@@ -139,6 +161,17 @@ def rank_candidates(
                 human_review_status=override.get("status", "Pending Review"),
                 reviewer_notes=override.get("notes", ""),
                 top_tfidf_terms=resume_top_terms[idx] if idx < len(resume_top_terms) else [],
+                job_match_score_pct=match_breakdown["job_match_score_pct"],
+                resume_quality_pct=quality_eval["quality_score_pct"],
+                quality_grade=quality_eval["quality_grade"],
+                eligibility_status=eligibility_eval["eligibility_status"],
+                eligibility_reasons=eligibility_eval["reasons"],
+                eligibility_checks=eligibility_eval["checks"],
+                missing_preferred_skills=gap_detail["missing_preferred_skills"],
+                matched_preferred_skills=gap_detail["matched_preferred_skills"],
+                skill_gap_suggestions=gap_detail["suggestions"],
+                score_breakdown=match_breakdown,
+                quality_breakdown=quality_eval,
             )
         )
 

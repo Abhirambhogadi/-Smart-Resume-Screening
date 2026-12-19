@@ -4,16 +4,16 @@ import { useAuth } from "../context/AuthContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 
 const NAV_ITEMS = [
-  { to: "/", label: "1. Home / Dashboard", end: true },
-  { to: "/upload", label: "2. Upload Resumes" },
-  { to: "/jd", label: "3. Job Description" },
-  { to: "/analysis", label: "4. Resume Analysis" },
-  { to: "/ranking", label: "5. Candidate Ranking" },
-  { to: "/skill-gap", label: "6. Skill Gap Analysis" },
-  { to: "/classification", label: "7. Resume Classification" },
-  { to: "/clustering", label: "8. Resume Clustering" },
-  { to: "/profile", label: "9. Candidate Profile" },
-  { to: "/about", label: "10. About Project" },
+  { to: "/", label: "1. Dashboard", end: true },
+  { to: "/upload", label: "2. Resume Upload" },
+  { to: "/score", label: "3. Resume Score" },
+  { to: "/jobs", label: "4. Job Requirements" },
+  { to: "/eligibility", label: "5. Eligibility Checker" },
+  { to: "/recommendations", label: "6. Job Recommendations" },
+  { to: "/skill-gap", label: "7. Skill Gap Analysis" },
+  { to: "/ranking", label: "8. Candidate Ranking" },
+  { to: "/reports", label: "9. Reports" },
+  { to: "/settings", label: "10. Settings" },
 ];
 
 export default function Layout() {

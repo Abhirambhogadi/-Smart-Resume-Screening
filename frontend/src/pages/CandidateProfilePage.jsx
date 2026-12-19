@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
+import EligibilityBadge from "../components/EligibilityBadge";
 import FairnessBanner from "../components/FairnessBanner";
 import KpiCard from "../components/KpiCard";
 import PageBanner from "../components/PageBanner";
@@ -130,12 +131,14 @@ export default function CandidateProfilePage() {
       <div className="kpi-grid kpi-grid-4">
         <KpiCard label="Rank" value={`#${match.rank} / ${ranked.length}`} />
         <KpiCard
-          label="Cosine Similarity"
-          value={`${match.similarity_score_pct.toFixed(2)}%`}
+          label="Job-Match Score"
+          value={`${(match.job_match_score_pct ?? match.similarity_score_pct).toFixed(1)}%`}
+          subtext={`Cosine Sim: ${match.similarity_score_pct.toFixed(1)}%`}
         />
         <KpiCard
-          label="Skill Match"
-          value={`${match.skill_match_pct.toFixed(1)}%`}
+          label="Resume Quality"
+          value={`${(match.resume_quality_pct ?? 0).toFixed(0)} / 100`}
+          subtext={match.quality_grade || "General structure"}
         />
         <KpiCard
           label="Predicted Category"
@@ -195,11 +198,31 @@ export default function CandidateProfilePage() {
               &bull; {p}
             </p>
           ))}
+
+          <p>
+            <strong>Certifications:</strong>
+          </p>
+          {(resume.certifications?.length
+            ? resume.certifications
+            : ["No certifications explicitly detected"]
+          ).map((c, idx) => (
+            <p key={idx} className="bullet-line">
+              &bull; {c}
+            </p>
+          ))}
         </div>
 
         <div>
           <div className="card">
-            <h3>Skills &amp; Screening Recommendation</h3>
+            <div className="card-header-row">
+              <h3>Skills, Eligibility &amp; Screening Recommendation</h3>
+              <EligibilityBadge status={match.eligibility_status} />
+            </div>
+            {(match.eligibility_reasons || []).map((r, i) => (
+              <p key={i} className="muted-caption">
+                &bull; {r}
+              </p>
+            ))}
             <p>
               <strong>Matched Required Skills:</strong>
             </p>

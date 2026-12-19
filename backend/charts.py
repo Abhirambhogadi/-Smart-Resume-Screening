@@ -188,3 +188,40 @@ def render_clusters_png(clustering: dict) -> bytes:
         ax.legend(loc="best", frameon=True, facecolor="#FFFFFF", edgecolor="#CBD5E1", fontsize=8.5)
         fig.tight_layout()
         return _fig_to_png_bytes(fig)
+
+
+def render_eligibility_chart_png(ranked_matches: list[dict]) -> bytes:
+    with _PLOT_LOCK:
+        fig, ax = plt.subplots(figsize=(6.8, 3.6), dpi=125)
+        if not ranked_matches:
+            ax.text(0.5, 0.5, "No eligibility evaluation available", ha="center", va="center")
+            ax.axis("off")
+            return _fig_to_png_bytes(fig)
+
+        order = ["ELIGIBLE", "NEEDS MANUAL REVIEW", "NOT ELIGIBLE"]
+        colors = ["#15803D", "#B45309", "#B91C1C"]
+        counts = [
+            sum(1 for r in ranked_matches if r.get("eligibility_status") == label)
+            for label in order
+        ]
+        y = np.arange(len(order))
+        bars = ax.barh(y, counts, color=colors, height=0.52)
+        for bar, val in zip(bars, counts):
+            ax.text(
+                bar.get_width() + 0.15,
+                bar.get_y() + bar.get_height() / 2,
+                str(val),
+                va="center",
+                fontsize=9.5,
+                fontweight="bold",
+                color="#0F2744",
+            )
+        ax.set_yticks(y)
+        ax.set_yticklabels(order, fontsize=9)
+        ax.set_xlim(0, max(counts + [2]) + 1.5)
+        ax.xaxis.get_major_locator().set_params(integer=True)
+        ax.set_xlabel("Number of Candidates", fontsize=9.5)
+        ax.set_title("Candidate Job Eligibility Breakdown", color="#0F2744", fontweight="bold", pad=10)
+        ax.grid(axis="x", linestyle="--", alpha=0.35)
+        fig.tight_layout()
+        return _fig_to_png_bytes(fig)

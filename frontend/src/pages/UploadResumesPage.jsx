@@ -22,6 +22,8 @@ export default function UploadResumesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [uploadErrors, setUploadErrors] = useState([]);
+  const [duplicateNames, setDuplicateNames] = useState([]);
+  const [expandedId, setExpandedId] = useState(null);
 
   const filteredResumes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -47,6 +49,7 @@ export default function UploadResumesPage() {
     }
     setBusy(true);
     setUploadErrors([]);
+    setDuplicateNames([]);
     setProgress({
       visible: true,
       pct: 40,
@@ -60,10 +63,13 @@ export default function UploadResumesPage() {
       if (res.errors?.length) {
         setUploadErrors(res.errors);
       }
+      if (res.duplicates?.length) {
+        setDuplicateNames(res.duplicates);
+      }
       showToast(
         `Successfully parsed ${res.uploaded.length} resume(s).${
           res.errors?.length ? ` (${res.errors.length} skipped)` : ""
-        }`
+        }${res.duplicates?.length ? ` (${res.duplicates.length} duplicate updated)` : ""}`
       );
     } catch (err) {
       showToast(err.message, true);
@@ -168,6 +174,14 @@ export default function UploadResumesPage() {
             </div>
           ) : null}
 
+          {duplicateNames.length ? (
+            <div className="alert alert-warning">
+              <strong>Duplicate resume detected:</strong>{" "}
+              {duplicateNames.join(", ")} already existed and was safely updated in place without
+              creating duplicate entries.
+            </div>
+          ) : null}
+
           <div className="btn-row">
             <button
               type="button"
@@ -253,30 +267,84 @@ export default function UploadResumesPage() {
                   <th>Email</th>
                   <th>Phone</th>
                   <th>Exp (Yrs)</th>
+                  <th>Certifications</th>
+                  <th>Projects</th>
                   <th>Extracted Skills</th>
-                  <th>Words</th>
+                  <th>Quality</th>
+                  <th>Profile</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredResumes.map((r) => (
-                  <tr key={r.resume_id}>
-                    <td>
-                      <code>{r.resume_id}</code>
-                    </td>
-                    <td>
-                      <strong>{r.candidate_name}</strong>
-                    </td>
-                    <td>{r.filename}</td>
-                    <td>{r.file_type}</td>
-                    <td>{r.email}</td>
-                    <td>{r.phone}</td>
-                    <td>{r.experience_years.toFixed(1)}</td>
-                    <td>
-                      {r.skills.slice(0, 6).join(", ")}
-                      {r.skills.length > 6 ? ` (+${r.skills.length - 6})` : ""}
-                    </td>
-                    <td>{r.word_count}</td>
-                  </tr>
+                  <React.Fragment key={r.resume_id}>
+                    <tr>
+                      <td>
+                        <code>{r.resume_id}</code>
+                      </td>
+                      <td>
+                        <strong>{r.candidate_name}</strong>
+                      </td>
+                      <td>{r.filename}</td>
+                      <td>{r.file_type}</td>
+                      <td>{r.email}</td>
+                      <td>{r.phone}</td>
+                      <td>{r.experience_years.toFixed(1)}</td>
+                      <td>{r.certifications?.length || 0}</td>
+                      <td>{r.projects?.length || 0}</td>
+                      <td>
+                        {r.skills.slice(0, 5).join(", ")}
+                        {r.skills.length > 5 ? ` (+${r.skills.length - 5})` : ""}
+                      </td>
+                      <td>
+                        {r.quality ? `${r.quality.quality_score_pct.toFixed(0)}/100` : "—"}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline"
+                          onClick={() =>
+                            setExpandedId((prev) => (prev === r.resume_id ? null : r.resume_id))
+                          }
+                        >
+                          {expandedId === r.resume_id ? "Hide" : "Inspect"}
+                        </button>
+                      </td>
+                    </tr>
+                    {expandedId === r.resume_id ? (
+                      <tr>
+                        <td colSpan={12} style={{ background: "#F8FAFC" }}>
+                          <div className="grid-2" style={{ marginBottom: 0 }}>
+                            <div>
+                              <p>
+                                <strong>Education:</strong>{" "}
+                                {r.education?.length ? r.education.join(" | ") : "Not extracted"}
+                              </p>
+                              <p>
+                                <strong>Certifications:</strong>{" "}
+                                {r.certifications?.length
+                                  ? r.certifications.join(" | ")
+                                  : "None detected"}
+                              </p>
+                            </div>
+                            <div>
+                              <p>
+                                <strong>Experience Summary:</strong>{" "}
+                                {r.experience_summary?.length
+                                  ? r.experience_summary.slice(0, 3).join(" | ")
+                                  : "Check narrative"}
+                              </p>
+                              <p>
+                                <strong>Projects:</strong>{" "}
+                                {r.projects?.length
+                                  ? r.projects.slice(0, 3).join(" | ")
+                                  : "None detected"}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

@@ -37,6 +37,7 @@ class ParsedResume:
     experience_years: float = 0.0
     experience_summary: list[str] = field(default_factory=list)
     projects: list[str] = field(default_factory=list)
+    certifications: list[str] = field(default_factory=list)
     raw_text: str = ""
     word_count: int = 0
     parse_warnings: list[str] = field(default_factory=list)
@@ -293,6 +294,65 @@ def extract_projects(text: str) -> list[str]:
     return _extract_section_lines(text, ("projects", "key projects", "academic projects"))[:6]
 
 
+_CERT_KEYWORDS = (
+    "aws certified",
+    "microsoft certified",
+    "azure",
+    "google cloud",
+    "gcp certified",
+    "tensorflow developer",
+    "pmp",
+    "scrum master",
+    "cka",
+    "ckad",
+    "ccna",
+    "comptia",
+    "oracle certified",
+    "coursera",
+    "udemy",
+    "nptel",
+    "certified",
+    "certification",
+)
+
+
+def extract_certifications(text: str) -> list[str]:
+    """Extract certifications and professional credentials from resume text."""
+    section_lines = _extract_section_lines(
+        text,
+        (
+            "certifications",
+            "certificates",
+            "licenses & certifications",
+            "licenses and certifications",
+            "credentials",
+            "awards & certifications",
+        ),
+    )
+    results: list[str] = []
+    seen: set[str] = set()
+    for line in section_lines:
+        clean = line.strip()
+        if clean and clean.lower() not in seen:
+            seen.add(clean.lower())
+            results.append(clean)
+
+    for line in text.splitlines():
+        clean = line.strip().lstrip("•-* ").strip()
+        if not clean or len(clean) > 120:
+            continue
+        low = clean.lower()
+        if re.match(r"^(certifications?|certificates?|credentials?)\s*[:\-]?$", low):
+            continue
+        if any(kw in low for kw in _CERT_KEYWORDS):
+            if clean.lower() not in seen:
+                seen.add(clean.lower())
+                results.append(clean)
+        if len(results) >= 8:
+            break
+    return results[:8]
+
+
 def mask_pii(value: str, kind: str = "email") -> str:
     """Mask email or phone numbers when privacy mode is enabled."""
     if not value or value == "Not Provided":
@@ -321,6 +381,7 @@ def parse_resume_bytes(filename: str, data: bytes) -> ParsedResume:
     skills = extract_skills(raw_text)
     exp_years, exp_summary = extract_experience(raw_text)
     projects = extract_projects(raw_text)
+    certifications = extract_certifications(raw_text)
 
     if not skills:
         warnings.append("No predefined technical skills matched; check raw text or expand taxonomy.")
@@ -337,6 +398,7 @@ def parse_resume_bytes(filename: str, data: bytes) -> ParsedResume:
         experience_years=exp_years,
         experience_summary=exp_summary,
         projects=projects,
+        certifications=certifications,
         raw_text=raw_text,
         word_count=len(raw_text.split()),
         parse_warnings=warnings,

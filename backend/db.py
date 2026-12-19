@@ -204,6 +204,34 @@ class Database:
                 updated_at TEXT NOT NULL
             )
             """,
+            f"""
+            CREATE TABLE IF NOT EXISTS jobs (
+                id {id_pk},
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                job_title TEXT NOT NULL,
+                company_name TEXT NOT NULL DEFAULT '',
+                raw_text TEXT NOT NULL,
+                required_skills_json TEXT NOT NULL,
+                preferred_skills_json TEXT NOT NULL DEFAULT '[]',
+                min_education TEXT NOT NULL DEFAULT 'Any',
+                min_experience_years REAL NOT NULL DEFAULT 0.0,
+                required_certifications_json TEXT NOT NULL DEFAULT '[]',
+                job_location TEXT NOT NULL DEFAULT '',
+                employment_type TEXT NOT NULL DEFAULT 'Full-time',
+                salary_range TEXT NOT NULL DEFAULT '',
+                parsed_jd_json TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS user_preferences (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                prefs_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """,
         ]
 
         with self.connect() as conn:
@@ -525,3 +553,276 @@ class Database:
                 (user_id,),
             ).fetchone()
             return json.loads(row["bundle_json"]) if row else None
+
+    # ---- Per-user Multi-Job Requirements Management (Module 3) ----
+
+    @staticmethod
+    def _row_to_job_dict(row: Any) -> dict:
+        return {
+            "id": row["id"],
+            "user_id": row["user_id"],
+            "job_title": row["job_title"],
+            "company_name": row["company_name"],
+            "raw_text": row["raw_text"],
+            "required_skills": json.loads(row["required_skills_json"]),
+            "preferred_skills": json.loads(row["preferred_skills_json"]),
+            "min_education": row["min_education"],
+            "min_experience_years": row["min_experience_years"],
+            "required_certifications": json.loads(row["required_certifications_json"]),
+            "job_location": row["job_location"],
+            "employment_type": row["employment_type"],
+            "salary_range": row["salary_range"],
+            "parsed_jd": json.loads(row["parsed_jd_json"]),
+            "is_active": bool(row["is_active"]),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def list_jobs(self, user_id: int) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                self._sql("SELECT * FROM jobs WHERE user_id = ? ORDER BY is_active DESC, id ASC"),
+                (user_id,),
+            ).fetchall()
+            return [self._row_to_job_dict(r) for r in rows]
+
+    def get_job(self, user_id: int, job_id: int) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                self._sql("SELECT * FROM jobs WHERE user_id = ? AND id = ?"),
+                (user_id, job_id),
+            ).fetchone()
+            return self._row_to_job_dict(row) if row else None
+
+    def get_active_job(self, user_id: int) -> dict | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                self._sql("SELECT * FROM jobs WHERE user_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1"),
+                (user_id,),
+            ).fetchone()
+            if not row:
+                row = conn.execute(
+                    self._sql("SELECT * FROM jobs WHERE user_id = ? ORDER BY id ASC LIMIT 1"),
+                    (user_id,),
+                ).fetchone()
+            return self._row_to_job_dict(row) if row else None
+
+    def create_job(
+        self,
+        user_id: int,
+        job_title: str,
+        raw_text: str,
+        required_skills: list[str],
+        parsed_jd: dict,
+        company_name: str = "",
+        preferred_skills: list[str] | None = None,
+        min_education: str = "Any",
+        min_experience_years: float = 0.0,
+        required_certifications: list[str] | None = None,
+        job_location: str = "",
+        employment_type: str = "Full-time",
+        salary_range: str = "",
+        set_active: bool = True,
+    ) -> dict:
+        now = _utc_now_iso()
+        with self.connect() as conn:
+            if set_active:
+                conn.execute(self._sql("UPDATE jobs SET is_active = 0 WHERE user_id = ?"), (user_id,))
+            params = (
+                user_id,
+                job_title,
+                company_name,
+                raw_text,
+                json.dumps(required_skills),
+                json.dumps(preferred_skills or []),
+                min_education or "Any",
+                float(min_experience_years),
+                json.dumps(required_certifications or []),
+                job_location,
+                employment_type or "Full-time",
+                salary_range,
+                json.dumps(parsed_jd),
+                1 if set_active else 0,
+                now,
+                now,
+            )
+            if self.is_postgres:
+                row = conn.execute(
+                    """
+                    INSERT INTO jobs (
+                        user_id, job_title, company_name, raw_text, required_skills_json,
+                        preferred_skills_json, min_education, min_experience_years,
+                        required_certifications_json, job_location, employment_type,
+                        salary_range, parsed_jd_json, is_active, created_at, updated_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING *
+                    """,
+                    params,
+                ).fetchone()
+            else:
+                cur = conn.execute(
+                    """
+                    INSERT INTO jobs (
+                        user_id, job_title, company_name, raw_text, required_skills_json,
+                        preferred_skills_json, min_education, min_experience_years,
+                        required_certifications_json, job_location, employment_type,
+                        salary_range, parsed_jd_json, is_active, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    params,
+                )
+                row = conn.execute("SELECT * FROM jobs WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return self._row_to_job_dict(row)
+
+    def update_job(
+        self,
+        user_id: int,
+        job_id: int,
+        job_title: str,
+        raw_text: str,
+        required_skills: list[str],
+        parsed_jd: dict,
+        company_name: str = "",
+        preferred_skills: list[str] | None = None,
+        min_education: str = "Any",
+        min_experience_years: float = 0.0,
+        required_certifications: list[str] | None = None,
+        job_location: str = "",
+        employment_type: str = "Full-time",
+        salary_range: str = "",
+        set_active: bool | None = None,
+    ) -> dict | None:
+        now = _utc_now_iso()
+        with self.connect() as conn:
+            if set_active is True:
+                conn.execute(self._sql("UPDATE jobs SET is_active = 0 WHERE user_id = ?"), (user_id,))
+            conn.execute(
+                self._sql(
+                    """
+                    UPDATE jobs SET
+                        job_title = ?,
+                        company_name = ?,
+                        raw_text = ?,
+                        required_skills_json = ?,
+                        preferred_skills_json = ?,
+                        min_education = ?,
+                        min_experience_years = ?,
+                        required_certifications_json = ?,
+                        job_location = ?,
+                        employment_type = ?,
+                        salary_range = ?,
+                        parsed_jd_json = ?,
+                        updated_at = ?
+                    WHERE user_id = ? AND id = ?
+                    """
+                ),
+                (
+                    job_title,
+                    company_name,
+                    raw_text,
+                    json.dumps(required_skills),
+                    json.dumps(preferred_skills or []),
+                    min_education or "Any",
+                    float(min_experience_years),
+                    json.dumps(required_certifications or []),
+                    job_location,
+                    employment_type or "Full-time",
+                    salary_range,
+                    json.dumps(parsed_jd),
+                    now,
+                    user_id,
+                    job_id,
+                ),
+            )
+            if set_active is not None:
+                conn.execute(
+                    self._sql("UPDATE jobs SET is_active = ? WHERE user_id = ? AND id = ?"),
+                    (1 if set_active else 0, user_id, job_id),
+                )
+            row = conn.execute(
+                self._sql("SELECT * FROM jobs WHERE user_id = ? AND id = ?"),
+                (user_id, job_id),
+            ).fetchone()
+            return self._row_to_job_dict(row) if row else None
+
+    def set_active_job(self, user_id: int, job_id: int) -> dict | None:
+        with self.connect() as conn:
+            target = conn.execute(
+                self._sql("SELECT id FROM jobs WHERE user_id = ? AND id = ?"),
+                (user_id, job_id),
+            ).fetchone()
+            if not target:
+                return None
+            conn.execute(self._sql("UPDATE jobs SET is_active = 0 WHERE user_id = ?"), (user_id,))
+            conn.execute(
+                self._sql("UPDATE jobs SET is_active = 1 WHERE user_id = ? AND id = ?"),
+                (user_id, job_id),
+            )
+            row = conn.execute(
+                self._sql("SELECT * FROM jobs WHERE user_id = ? AND id = ?"),
+                (user_id, job_id),
+            ).fetchone()
+            return self._row_to_job_dict(row) if row else None
+
+    def delete_job(self, user_id: int, job_id: int) -> bool:
+        with self.connect() as conn:
+            cur = conn.execute(
+                self._sql("DELETE FROM jobs WHERE user_id = ? AND id = ?"),
+                (user_id, job_id),
+            )
+            deleted = cur.rowcount > 0
+            if deleted:
+                active = conn.execute(
+                    self._sql("SELECT id FROM jobs WHERE user_id = ? AND is_active = 1"),
+                    (user_id,),
+                ).fetchone()
+                if not active:
+                    first = conn.execute(
+                        self._sql("SELECT id FROM jobs WHERE user_id = ? ORDER BY id ASC LIMIT 1"),
+                        (user_id,),
+                    ).fetchone()
+                    if first:
+                        conn.execute(
+                            self._sql("UPDATE jobs SET is_active = 1 WHERE id = ?"),
+                            (first["id"],),
+                        )
+            return deleted
+
+    # ---- Per-user Preferences / Settings ----
+
+    def get_user_preferences(self, user_id: int) -> dict:
+        defaults = {
+            "mask_pii": True,
+            "prefer_spacy": False,
+            "default_clusters": 3,
+            "cv_folds": 5,
+        }
+        with self.connect() as conn:
+            row = conn.execute(
+                self._sql("SELECT prefs_json FROM user_preferences WHERE user_id = ?"),
+                (user_id,),
+            ).fetchone()
+            if not row:
+                return defaults
+            saved = json.loads(row["prefs_json"])
+            return {**defaults, **saved}
+
+    def save_user_preferences(self, user_id: int, prefs: dict) -> dict:
+        merged = {**self.get_user_preferences(user_id), **prefs}
+        now = _utc_now_iso()
+        with self.connect() as conn:
+            conn.execute(
+                self._sql(
+                    """
+                    INSERT INTO user_preferences (user_id, prefs_json, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(user_id) DO UPDATE SET
+                        prefs_json = excluded.prefs_json,
+                        updated_at = excluded.updated_at
+                    """
+                ),
+                (user_id, json.dumps(merged), now),
+            )
+        return merged
