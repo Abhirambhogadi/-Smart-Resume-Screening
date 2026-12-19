@@ -1,4 +1,4 @@
-"""Cloud-Deployable FastAPI Application with Auth, Multi-User Isolation, and Responsive UI."""
+﻿"""Cloud-Deployable FastAPI Application with Auth, Multi-User Isolation, and Responsive UI."""
 
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ from backend.charts import (
     render_skill_gap_matrix_png,
 )
 from backend.db import Database, DatabaseIntegrityError
+from backend.gemini_service import analyze_resume_with_gemini, GeminiServiceError
 from src.classifier import ResumeCategoryClassifier
 from src.clusterer import cluster_resumes
 from src.config import BASE_DIR, HUMAN_REVIEW_STATUSES, JOB_DESCRIPTIONS_DIR, SAMPLE_RESUMES_DIR
@@ -104,6 +105,10 @@ class EvaluateClassifierRequest(BaseModel):
 class ReviewOverrideRequest(BaseModel):
     status: str
     notes: str = Field(default="", max_length=1000)
+
+
+class GeminiAnalysisRequest(BaseModel):
+    confirm_external_processing: bool = Field(default=False)
 
 
 class JobRequirementPayload(BaseModel):
@@ -949,6 +954,23 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             db.save_screening_bundle(user["id"], bundle)
         return {"resume_id": resume_id, "status": normalized_status, "notes": payload.notes.strip()}
 
+    @application.post('/api/candidates/{resume_id}/ai-analysis')
+    def analyze_candidate_with_gemini(resume_id: str, payload: GeminiAnalysisRequest, user: dict = Depends(get_current_user), db: Database = Depends(get_db)) -> dict:
+        if not payload.confirm_external_processing:
+            raise HTTPException(status_code=400, detail='Explicit confirmation is required before sharing resume data with Google Gemini.')
+        resume_dicts = db.list_resumes(user['id'])
+        resume = next((item for item in resume_dicts if item.get('resume_id') == resume_id), None)
+        if resume is None:
+            raise HTTPException(status_code=404, detail='Resume not found.')
+        job_record = db.get_active_job(user['id'])
+        if not job_record:
+            raise HTTPException(status_code=400, detail='Create or select a job description before requesting Gemini analysis.')
+        job_description = job_record_to_jd(job_record)
+        try:
+            result = analyze_resume_with_gemini(resume, job_description.to_dict())
+        except GeminiServiceError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {'resume_id': resume_id, 'analysis': result, 'screening_scores_changed': False, 'human_decision_changed': False}
     # ---- Module 2, 4, 5, 9, 10: Score, Eligibility, Recommendations, Reports, Settings ----
 
     @application.post("/api/score")
